@@ -28,7 +28,10 @@ fn undo_redo_roundtrip() {
         page: Page::with_layout(&PageFormat::ALBUM, LayoutTemplate::Grid6),
     })
     .unwrap();
-    ed.execute(Command::SetTitle { title: "Nouveau titre".into() }).unwrap();
+    ed.execute(Command::SetTitle {
+        title: "Nouveau titre".into(),
+    })
+    .unwrap();
     let edited = ed.document().clone();
     assert_eq!(ed.undo_label(), Some("renommer le projet"));
     ed.undo();
@@ -45,10 +48,18 @@ fn typing_is_coalesced_until_sealed() {
     let mut ed = Editor::new(sample());
     let page = first_page(ed.document());
     for text in ["I", "Il", "Il é", "Il était"] {
-        ed.execute(Command::SetPageScript { id: page, script: text.into() }).unwrap();
+        ed.execute(Command::SetPageScript {
+            id: page,
+            script: text.into(),
+        })
+        .unwrap();
     }
     ed.seal();
-    ed.execute(Command::SetPageScript { id: page, script: "Il était une fois".into() }).unwrap();
+    ed.execute(Command::SetPageScript {
+        id: page,
+        script: "Il était une fois".into(),
+    })
+    .unwrap();
     ed.undo();
     assert_eq!(ed.document().page(page).unwrap().script, "Il était");
     ed.undo();
@@ -65,7 +76,10 @@ fn failed_batch_leaves_document_untouched() {
         .execute(Command::Batch {
             label: "test".into(),
             commands: vec![
-                Command::SetPageScript { id: page, script: "ok".into() },
+                Command::SetPageScript {
+                    id: page,
+                    script: "ok".into(),
+                },
                 Command::RemovePage { id: PageId::new() },
             ],
         })
@@ -80,7 +94,10 @@ fn panels_must_stay_on_the_page() {
     let mut ed = Editor::new(sample());
     let panel = ed.document().chapters[0].pages[0].panels[0].id;
     let err = ed
-        .execute(Command::SetPanelFrame { id: panel, frame: Rect::new(200.0, 10.0, 100.0, 50.0) })
+        .execute(Command::SetPanelFrame {
+            id: panel,
+            frame: Rect::new(200.0, 10.0, 100.0, 50.0),
+        })
         .unwrap_err();
     assert_eq!(err, CoreError::InvalidGeometry);
 }
@@ -90,9 +107,17 @@ fn character_removal_cascades_and_undoes() {
     let mut ed = Editor::new(sample());
     let mamie = Character::new("Mamie");
     let mamie_id = mamie.id;
-    ed.execute(Command::AddCharacter { index: 0, character: mamie }).unwrap();
+    ed.execute(Command::AddCharacter {
+        index: 0,
+        character: mamie,
+    })
+    .unwrap();
     let panel = ed.document().chapters[0].pages[0].panels[0].clone();
-    ed.execute(Command::SetPanelCharacters { id: panel.id, characters: vec![mamie_id] }).unwrap();
+    ed.execute(Command::SetPanelCharacters {
+        id: panel.id,
+        characters: vec![mamie_id],
+    })
+    .unwrap();
     ed.execute(Command::AddBalloon {
         panel: panel.id,
         index: 0,
@@ -109,10 +134,12 @@ fn character_removal_cascades_and_undoes() {
     let before = ed.document().clone();
 
     assert_eq!(
-        ed.execute(Command::RemoveCharacter { id: mamie_id }).unwrap_err(),
+        ed.execute(Command::RemoveCharacter { id: mamie_id })
+            .unwrap_err(),
         CoreError::CharacterInUse
     );
-    ed.execute(Command::remove_character(ed.document(), mamie_id)).unwrap();
+    ed.execute(Command::remove_character(ed.document(), mamie_id))
+        .unwrap();
     assert!(ed.document().characters.is_empty());
     validate_document(ed.document()).unwrap();
     ed.undo();
@@ -124,7 +151,11 @@ fn layout_change_keeps_content_in_reading_order() {
     let mut ed = Editor::new(sample());
     let page = first_page(ed.document());
     let first = ed.document().page(page).unwrap().panels[0].id;
-    ed.execute(Command::SetPanelScript { id: first, script: "Plan large sur la plage".into() }).unwrap();
+    ed.execute(Command::SetPanelScript {
+        id: first,
+        script: "Plan large sur la plage".into(),
+    })
+    .unwrap();
     let cmd = Command::apply_layout(ed.document(), page, LayoutTemplate::Grid4).unwrap();
     ed.execute(cmd).unwrap();
     let panels = &ed.document().page(page).unwrap().panels;
@@ -141,7 +172,8 @@ fn split_panel_creates_two_panels_inside_the_original() {
     let mut ed = Editor::new(sample());
     let page = first_page(ed.document());
     let original = ed.document().page(page).unwrap().panels[4].clone();
-    ed.execute(Command::split_panel(ed.document(), original.id, true).unwrap()).unwrap();
+    ed.execute(Command::split_panel(ed.document(), original.id, true).unwrap())
+        .unwrap();
     let panels = &ed.document().page(page).unwrap().panels;
     assert_eq!(panels.len(), 10);
     assert!(original.frame.contains_rect(&panels[4].frame));
@@ -171,8 +203,11 @@ fn arbitrary_command(doc: &Document, kind: u8, a: usize, b: usize) -> Option<Com
             page: Page::with_layout(&doc.meta.format, LayoutTemplate::ALL[b % 8]),
         },
         1 => Command::RemovePage { id: page?.id },
-        2 => Command::SetPageScript { id: page?.id, script: format!("script {a} {b}") },
-        3 => Command::split_panel(doc, panel?.id, b % 2 == 0)?,
+        2 => Command::SetPageScript {
+            id: page?.id,
+            script: format!("script {a} {b}"),
+        },
+        3 => Command::split_panel(doc, panel?.id, b.is_multiple_of(2))?,
         4 => Command::RemovePanel { id: panel?.id },
         5 => Command::apply_layout(doc, page?.id, LayoutTemplate::ALL[b % 8])?,
         6 => Command::AddCharacter {
@@ -181,7 +216,10 @@ fn arbitrary_command(doc: &Document, kind: u8, a: usize, b: usize) -> Option<Com
         },
         7 => {
             let c = doc.characters.get(b % doc.characters.len().max(1))?;
-            Command::SetPanelCharacters { id: panel?.id, characters: vec![c.id] }
+            Command::SetPanelCharacters {
+                id: panel?.id,
+                characters: vec![c.id],
+            }
         }
         8 => {
             let c = doc.characters.get(a % doc.characters.len().max(1))?;
@@ -189,15 +227,25 @@ fn arbitrary_command(doc: &Document, kind: u8, a: usize, b: usize) -> Option<Com
         }
         9 => Command::AddChapter {
             index: doc.chapters.len(),
-            chapter: Chapter { id: ChapterId::new(), title: format!("Chapitre {a}"), pages: vec![] },
+            chapter: Chapter {
+                id: ChapterId::new(),
+                title: format!("Chapitre {a}"),
+                pages: vec![],
+            },
         },
         10 => {
             let target = &doc.chapters[b % doc.chapters.len()];
             let same = doc.locate_page(page?.id)?.chapter == b % doc.chapters.len();
             let max = target.pages.len() - usize::from(same);
-            Command::MovePage { id: page?.id, chapter: target.id, index: a % (max + 1) }
+            Command::MovePage {
+                id: page?.id,
+                chapter: target.id,
+                index: a % (max + 1),
+            }
         }
-        _ => Command::SetTitle { title: format!("Titre {a}") },
+        _ => Command::SetTitle {
+            title: format!("Titre {a}"),
+        },
     })
 }
 

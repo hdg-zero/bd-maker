@@ -15,7 +15,10 @@ fn edit_a_bit(ed: &mut Editor, file: &mut ProjectFile, n: usize) {
     let page = ed.document().chapters[0].pages[0].id;
     for i in 0..n {
         let cmd = ed
-            .execute(Command::SetPageScript { id: page, script: format!("version {i}") })
+            .execute(Command::SetPageScript {
+                id: page,
+                script: format!("version {i}"),
+            })
             .unwrap();
         file.record(&cmd).unwrap();
         ed.seal();
@@ -71,15 +74,25 @@ fn second_open_is_refused_while_project_is_open() {
 fn rejects_files_that_are_not_projects() {
     let dir = tempfile::tempdir().unwrap();
     let text = dir.path().join("notes.bdm");
-    std::fs::write(&text, "pas une base SQLite, juste du texte un peu long pour l'en-tête…").unwrap();
-    assert!(matches!(ProjectFile::open(&text).unwrap_err(), StoreError::NotAProject));
+    std::fs::write(
+        &text,
+        "pas une base SQLite, juste du texte un peu long pour l'en-tête…",
+    )
+    .unwrap();
+    assert!(matches!(
+        ProjectFile::open(&text).unwrap_err(),
+        StoreError::NotAProject
+    ));
 
     let other_db = dir.path().join("autre.bdm");
     rusqlite::Connection::open(&other_db)
         .unwrap()
         .execute_batch("CREATE TABLE t (x INTEGER);")
         .unwrap();
-    assert!(matches!(ProjectFile::open(&other_db).unwrap_err(), StoreError::NotAProject));
+    assert!(matches!(
+        ProjectFile::open(&other_db).unwrap_err(),
+        StoreError::NotAProject
+    ));
 }
 
 #[test]
@@ -99,7 +112,9 @@ fn unclean_shutdown_is_recovered_from_the_journal() {
 #[test]
 #[ignore = "lancé comme processus enfant par process_abort_loses_nothing"]
 fn crash_child_writer() {
-    let Ok(path) = std::env::var("BDM_CRASH_PATH") else { return };
+    let Ok(path) = std::env::var("BDM_CRASH_PATH") else {
+        return;
+    };
     let (mut file, opened) = ProjectFile::open(&path).unwrap();
     let mut ed = Editor::new(opened.document);
     edit_a_bit(&mut ed, &mut file, 7);
@@ -129,12 +144,20 @@ fn process_abort_loses_nothing() {
 fn autosave_snapshots_and_prunes_without_losing_work() {
     let dir = tempfile::tempdir().unwrap();
     let (path, mut ed, mut file) = new_project(dir.path());
-    file.set_policy(AutosavePolicy { interval: std::time::Duration::from_secs(3600), max_journal: 4 });
+    file.set_policy(AutosavePolicy {
+        interval: std::time::Duration::from_secs(3600),
+        max_journal: 4,
+    });
     for _ in 0..30 {
         edit_a_bit(&mut ed, &mut file, 1);
         file.autosave(ed.document()).unwrap();
     }
-    let autos = file.versions().unwrap().iter().filter(|v| v.kind == VersionKind::Auto).count();
+    let autos = file
+        .versions()
+        .unwrap()
+        .iter()
+        .filter(|v| v.kind == VersionKind::Auto)
+        .count();
     assert!(autos <= 10, "{autos} instantanés auto conservés");
     drop(file);
     let (_file, opened) = ProjectFile::open(&path).unwrap();
@@ -148,15 +171,23 @@ fn named_versions_can_be_listed_and_loaded() {
     let (_path, mut ed, mut file) = new_project(dir.path());
     edit_a_bit(&mut ed, &mut file, 2);
     let before = ed.document().clone();
-    let id = file.save_version(ed.document(), "  Avant la fin  ").unwrap();
+    let id = file
+        .save_version(ed.document(), "  Avant la fin  ")
+        .unwrap();
     edit_a_bit(&mut ed, &mut file, 4);
 
     let versions = file.versions().unwrap();
-    let named: Vec<_> = versions.iter().filter(|v| v.kind == VersionKind::Named).collect();
+    let named: Vec<_> = versions
+        .iter()
+        .filter(|v| v.kind == VersionKind::Named)
+        .collect();
     assert_eq!(named.len(), 1);
     assert_eq!(named[0].label, "Avant la fin");
     assert_eq!(file.load_version(id).unwrap(), before);
-    assert!(matches!(file.load_version(9999).unwrap_err(), StoreError::VersionNotFound));
+    assert!(matches!(
+        file.load_version(9999).unwrap_err(),
+        StoreError::VersionNotFound
+    ));
 }
 
 #[test]
@@ -168,17 +199,34 @@ fn images_are_deduplicated_and_garbage_collected() {
     assert_eq!(a, b);
     assert_eq!(file.images().unwrap().len(), 1);
     assert_eq!(file.image(&a).unwrap().as_deref(), Some(PNG));
-    assert!(matches!(file.put_image(b"GIF89a...").unwrap_err(), StoreError::UnsupportedImage));
+    assert!(matches!(
+        file.put_image(b"GIF89a...").unwrap_err(),
+        StoreError::UnsupportedImage
+    ));
 
     let panel = ed.document().chapters[0].pages[0].panels[0].id;
-    let layer = ImageLayer { image: a.clone(), offset: Point::default(), scale: 1.0 };
-    let cmd = ed.execute(Command::SetPanelImage { id: panel, image: Some(layer) }).unwrap();
+    let layer = ImageLayer {
+        image: a.clone(),
+        offset: Point::default(),
+        scale: 1.0,
+    };
+    let cmd = ed
+        .execute(Command::SetPanelImage {
+            id: panel,
+            image: Some(layer),
+        })
+        .unwrap();
     file.record(&cmd).unwrap();
     assert_eq!(file.collect_garbage(ed.document()).unwrap(), 0);
 
     // Retirée du document, mais encore utilisée par une version : on la garde.
     file.save_version(ed.document(), "avec image").unwrap();
-    let cmd = ed.execute(Command::SetPanelImage { id: panel, image: None }).unwrap();
+    let cmd = ed
+        .execute(Command::SetPanelImage {
+            id: panel,
+            image: None,
+        })
+        .unwrap();
     file.record(&cmd).unwrap();
     assert_eq!(file.collect_garbage(ed.document()).unwrap(), 0);
     assert_eq!(file.images().unwrap().len(), 1);

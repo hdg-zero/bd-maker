@@ -319,10 +319,17 @@ impl ProjectFile {
         Ok(())
     }
 
-    fn write_snapshot(&mut self, doc: &Document, kind: &str, label: &str) -> Result<i64, StoreError> {
+    fn write_snapshot(
+        &mut self,
+        doc: &Document,
+        kind: &str,
+        label: &str,
+    ) -> Result<i64, StoreError> {
         let blob = encode(doc)?;
         let tx = self.conn.transaction()?;
-        let seq: i64 = tx.query_row("SELECT COALESCE(MAX(seq), 0) FROM journal", [], |r| r.get(0))?;
+        let seq: i64 = tx.query_row("SELECT COALESCE(MAX(seq), 0) FROM journal", [], |r| {
+            r.get(0)
+        })?;
         tx.execute(
             "INSERT INTO snapshots (at_ms, journal_seq, kind, label, document) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![now_ms(), seq, kind, label, blob],
@@ -377,7 +384,9 @@ impl ProjectFile {
     pub fn load_version(&self, id: i64) -> Result<Document, StoreError> {
         let blob: Vec<u8> = self
             .conn
-            .query_row("SELECT document FROM snapshots WHERE id = ?1", [id], |r| r.get(0))
+            .query_row("SELECT document FROM snapshots WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
             .optional()?
             .ok_or(StoreError::VersionNotFound)?;
         decode(&blob)
@@ -398,7 +407,9 @@ impl ProjectFile {
     pub fn image(&self, hash: &ImageHash) -> Result<Option<Vec<u8>>, StoreError> {
         Ok(self
             .conn
-            .query_row("SELECT bytes FROM images WHERE hash = ?1", [&hash.0], |r| r.get(0))
+            .query_row("SELECT bytes FROM images WHERE hash = ?1", [&hash.0], |r| {
+                r.get(0)
+            })
             .optional()?)
     }
 
@@ -446,7 +457,8 @@ impl ProjectFile {
             self.checkpoint(doc)?;
         }
         self.set_meta("session", "closed")?;
-        self.conn.pragma_update(None, "wal_checkpoint", "TRUNCATE")?;
+        self.conn
+            .pragma_update(None, "wal_checkpoint", "TRUNCATE")?;
         self.conn
             .pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))?;
         Ok(())
@@ -475,7 +487,9 @@ impl ProjectFile {
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .ok()?;
-        conn.query_row("SELECT value FROM meta WHERE key = 'title'", [], |r| r.get(0))
-            .ok()
+        conn.query_row("SELECT value FROM meta WHERE key = 'title'", [], |r| {
+            r.get(0)
+        })
+        .ok()
     }
 }

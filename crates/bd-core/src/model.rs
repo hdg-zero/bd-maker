@@ -19,7 +19,11 @@ pub enum ProjectKind {
 }
 
 impl ProjectKind {
-    pub const ALL: [ProjectKind; 3] = [ProjectKind::Album, ProjectKind::Strip, ProjectKind::ShortStory];
+    pub const ALL: [ProjectKind; 3] = [
+        ProjectKind::Album,
+        ProjectKind::Strip,
+        ProjectKind::ShortStory,
+    ];
 
     pub fn page_format(self) -> PageFormat {
         match self {
@@ -241,7 +245,10 @@ impl Document {
             c.pages
                 .iter()
                 .position(|p| p.id == id)
-                .map(|pi| PageLocation { chapter: ci, page: pi })
+                .map(|pi| PageLocation {
+                    chapter: ci,
+                    page: pi,
+                })
         })
     }
 
@@ -262,16 +269,14 @@ impl Document {
 
     /// Retrouve une case : (planche, index de la case).
     pub fn locate_panel(&self, id: PanelId) -> Option<(PageId, usize)> {
-        self.pages().find_map(|p| {
-            p.panels
-                .iter()
-                .position(|c| c.id == id)
-                .map(|i| (p.id, i))
-        })
+        self.pages()
+            .find_map(|p| p.panels.iter().position(|c| c.id == id).map(|i| (p.id, i)))
     }
 
     pub fn panel(&self, id: PanelId) -> Option<&Panel> {
-        self.pages().flat_map(|p| p.panels.iter()).find(|c| c.id == id)
+        self.pages()
+            .flat_map(|p| p.panels.iter())
+            .find(|c| c.id == id)
     }
 
     pub(crate) fn panel_mut(&mut self, id: PanelId) -> Option<&mut Panel> {
@@ -307,7 +312,11 @@ impl Document {
             .pages()
             .flat_map(|p| p.panels.iter())
             .filter_map(|c| c.image.as_ref().map(|i| i.image.clone()))
-            .chain(self.characters.iter().filter_map(|c| c.reference_image.clone()))
+            .chain(
+                self.characters
+                    .iter()
+                    .filter_map(|c| c.reference_image.clone()),
+            )
             .collect();
         out.sort();
         out.dedup();
