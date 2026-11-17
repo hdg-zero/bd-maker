@@ -7,8 +7,8 @@
 use crate::error::CoreError;
 use crate::geometry::Rect;
 use crate::ids::{BalloonId, ChapterId, CharacterId, PageId, PanelId};
-use crate::model::{Balloon, Chapter, Character, Document, ImageLayer, Page, Panel};
 use crate::layout::LayoutTemplate;
+use crate::model::{Balloon, Chapter, Character, Document, ImageLayer, Page, Panel};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -20,39 +20,102 @@ pub const MAX_TEXT_LEN: usize = 200_000;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Command {
-    SetTitle { title: String },
-    SetSynopsis { synopsis: String },
-    SetStyle { style: String },
+    SetTitle {
+        title: String,
+    },
+    SetSynopsis {
+        synopsis: String,
+    },
+    SetStyle {
+        style: String,
+    },
 
-    AddChapter { index: usize, chapter: Chapter },
-    RemoveChapter { id: ChapterId },
-    RenameChapter { id: ChapterId, title: String },
+    AddChapter {
+        index: usize,
+        chapter: Chapter,
+    },
+    RemoveChapter {
+        id: ChapterId,
+    },
+    RenameChapter {
+        id: ChapterId,
+        title: String,
+    },
 
-    AddPage { chapter: ChapterId, index: usize, page: Page },
-    RemovePage { id: PageId },
-    MovePage { id: PageId, chapter: ChapterId, index: usize },
-    SetPageScript { id: PageId, script: String },
+    AddPage {
+        chapter: ChapterId,
+        index: usize,
+        page: Page,
+    },
+    RemovePage {
+        id: PageId,
+    },
+    MovePage {
+        id: PageId,
+        chapter: ChapterId,
+        index: usize,
+    },
+    SetPageScript {
+        id: PageId,
+        script: String,
+    },
 
-    AddPanel { page: PageId, index: usize, panel: Panel },
-    RemovePanel { id: PanelId },
-    SetPanelFrame { id: PanelId, frame: Rect },
-    SetPanelScript { id: PanelId, script: String },
-    SetPanelCharacters { id: PanelId, characters: Vec<CharacterId> },
-    SetPanelImage { id: PanelId, image: Option<ImageLayer> },
+    AddPanel {
+        page: PageId,
+        index: usize,
+        panel: Panel,
+    },
+    RemovePanel {
+        id: PanelId,
+    },
+    SetPanelFrame {
+        id: PanelId,
+        frame: Rect,
+    },
+    SetPanelScript {
+        id: PanelId,
+        script: String,
+    },
+    SetPanelCharacters {
+        id: PanelId,
+        characters: Vec<CharacterId>,
+    },
+    SetPanelImage {
+        id: PanelId,
+        image: Option<ImageLayer>,
+    },
 
-    AddBalloon { panel: PanelId, index: usize, balloon: Balloon },
-    RemoveBalloon { id: BalloonId },
+    AddBalloon {
+        panel: PanelId,
+        index: usize,
+        balloon: Balloon,
+    },
+    RemoveBalloon {
+        id: BalloonId,
+    },
     /// Remplace la bulle de même identifiant.
-    UpdateBalloon { balloon: Balloon },
+    UpdateBalloon {
+        balloon: Balloon,
+    },
 
-    AddCharacter { index: usize, character: Character },
+    AddCharacter {
+        index: usize,
+        character: Character,
+    },
     /// Échoue si le personnage est encore utilisé ; voir [`Command::remove_character`].
-    RemoveCharacter { id: CharacterId },
+    RemoveCharacter {
+        id: CharacterId,
+    },
     /// Remplace le personnage de même identifiant.
-    UpdateCharacter { character: Character },
+    UpdateCharacter {
+        character: Character,
+    },
 
     /// Plusieurs commandes appliquées d'un bloc : tout passe ou rien ne change.
-    Batch { label: String, commands: Vec<Command> },
+    Batch {
+        label: String,
+        commands: Vec<Command>,
+    },
 }
 
 /// Clé qui permet de fusionner des modifications successives du même champ
@@ -145,7 +208,9 @@ impl Command {
                 RemoveChapter { id }
             }
             RemoveChapter { id } => {
-                let index = doc.chapter_index(id).ok_or(CoreError::NotFound("chapitre"))?;
+                let index = doc
+                    .chapter_index(id)
+                    .ok_or(CoreError::NotFound("chapitre"))?;
                 if doc.chapters.len() == 1 {
                     return Err(CoreError::LastChapter);
                 }
@@ -154,15 +219,23 @@ impl Command {
             }
             RenameChapter { id, title } => {
                 let title = check_title(title)?;
-                let index = doc.chapter_index(id).ok_or(CoreError::NotFound("chapitre"))?;
+                let index = doc
+                    .chapter_index(id)
+                    .ok_or(CoreError::NotFound("chapitre"))?;
                 RenameChapter {
                     id,
                     title: std::mem::replace(&mut doc.chapters[index].title, title),
                 }
             }
 
-            AddPage { chapter, index, page } => {
-                let ci = doc.chapter_index(chapter).ok_or(CoreError::NotFound("chapitre"))?;
+            AddPage {
+                chapter,
+                index,
+                page,
+            } => {
+                let ci = doc
+                    .chapter_index(chapter)
+                    .ok_or(CoreError::NotFound("chapitre"))?;
                 if index > doc.chapters[ci].pages.len() {
                     return Err(CoreError::IndexOutOfRange(index));
                 }
@@ -183,7 +256,9 @@ impl Command {
             }
             MovePage { id, chapter, index } => {
                 let from = doc.locate_page(id).ok_or(CoreError::NotFound("planche"))?;
-                let to_ci = doc.chapter_index(chapter).ok_or(CoreError::NotFound("chapitre"))?;
+                let to_ci = doc
+                    .chapter_index(chapter)
+                    .ok_or(CoreError::NotFound("chapitre"))?;
                 let max = doc.chapters[to_ci].pages.len() - usize::from(to_ci == from.chapter);
                 if index > max {
                     return Err(CoreError::IndexOutOfRange(index));
@@ -207,7 +282,11 @@ impl Command {
             }
 
             AddPanel { page, index, panel } => {
-                let len = doc.page(page).ok_or(CoreError::NotFound("planche"))?.panels.len();
+                let len = doc
+                    .page(page)
+                    .ok_or(CoreError::NotFound("planche"))?
+                    .panels
+                    .len();
                 if index > len {
                     return Err(CoreError::IndexOutOfRange(index));
                 }
@@ -268,7 +347,11 @@ impl Command {
                 index,
                 balloon,
             } => {
-                let len = doc.panel(panel).ok_or(CoreError::NotFound("case"))?.balloons.len();
+                let len = doc
+                    .panel(panel)
+                    .ok_or(CoreError::NotFound("case"))?
+                    .balloons
+                    .len();
                 if index > len {
                     return Err(CoreError::IndexOutOfRange(index));
                 }
@@ -299,7 +382,10 @@ impl Command {
                     .locate_balloon(balloon.id)
                     .ok_or(CoreError::NotFound("bulle"))?;
                 check_balloon_fields(doc, &balloon)?;
-                let slot = &mut doc.panel_mut(panel).expect("case trouvée ci-dessus").balloons[index];
+                let slot = &mut doc
+                    .panel_mut(panel)
+                    .expect("case trouvée ci-dessus")
+                    .balloons[index];
                 UpdateBalloon {
                     balloon: std::mem::replace(slot, balloon),
                 }
@@ -347,9 +433,9 @@ impl Command {
                         Err(err) => {
                             // Retour arrière : on défait ce qui a déjà été appliqué.
                             for inverse in inverses.into_iter().rev() {
-                                inverse
-                                    .apply(doc)
-                                    .expect("l'inverse d'une commande appliquée s'applique toujours");
+                                inverse.apply(doc).expect(
+                                    "l'inverse d'une commande appliquée s'applique toujours",
+                                );
                             }
                             return Err(err);
                         }
@@ -372,7 +458,12 @@ impl Command {
             if panel.characters.contains(&id) {
                 commands.push(Command::SetPanelCharacters {
                     id: panel.id,
-                    characters: panel.characters.iter().copied().filter(|c| *c != id).collect(),
+                    characters: panel
+                        .characters
+                        .iter()
+                        .copied()
+                        .filter(|c| *c != id)
+                        .collect(),
                 });
             }
             for balloon in panel.balloons.iter().filter(|b| b.speaker == Some(id)) {
@@ -424,7 +515,9 @@ impl Command {
     pub fn split_panel(doc: &Document, id: PanelId, vertical: bool) -> Option<Command> {
         let (page, index) = doc.locate_panel(id)?;
         let panel = doc.panel(id)?;
-        let (a, b) = panel.frame.split(vertical, 0.5, doc.meta.format.gutter_mm)?;
+        let (a, b) = panel
+            .frame
+            .split(vertical, 0.5, doc.meta.format.gutter_mm)?;
         Some(Command::Batch {
             label: "couper la case".into(),
             commands: vec![
