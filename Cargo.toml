@@ -1,0 +1,45 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+authors = ["hdg-zero et les contributeurs de BD Maker"]
+publish = false
+
+[workspace.dependencies]
+bd-core = { path = "crates/bd-core" }
+bd-store = { path = "crates/bd-store" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v7", "serde"] }
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+blake3 = "1"
+zstd = "0.14"
+tempfile = "3"
+proptest = "1"
+directories = "6"
+iced = { version = "0.14", features = ["tokio", "advanced", "canvas"] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "fs"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
