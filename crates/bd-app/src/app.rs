@@ -70,6 +70,12 @@ pub fn layout_label(layout: LayoutTemplate) -> &'static str {
         LayoutTemplate::Bands3 => "3 bandes",
         LayoutTemplate::Strip3 => "Strip 3 cases",
         LayoutTemplate::Strip4 => "Strip 4 cases",
+        LayoutTemplate::Opening => "Ouverture",
+        LayoutTemplate::Zigzag => "Zigzag",
+        LayoutTemplate::TallLeft => "Colonne",
+        LayoutTemplate::Finale => "Final",
+        LayoutTemplate::Rhythm => "Rythme",
+        LayoutTemplate::Spotlight => "Gros plan",
     }
 }
 
@@ -210,6 +216,8 @@ pub enum Message {
     SaveVersion,
     ExportFolder,
     ExportFolderPicked(Option<PathBuf>),
+    ExportPdf,
+    ExportPdfPicked(Option<PathBuf>),
     CloseProject,
 
     // Palette
@@ -781,6 +789,35 @@ impl App {
                 }
             }
             Message::ExportFolderPicked(None) => {}
+            Message::ExportPdf => {
+                let name = self
+                    .project_mut()
+                    .map(|p| format!("{}.pdf", p.doc().meta.title))
+                    .unwrap_or_else(|| "album.pdf".into());
+                return Task::perform(
+                    async move {
+                        rfd::AsyncFileDialog::new()
+                            .set_title("Exporter l'album en PDF")
+                            .set_file_name(name)
+                            .add_filter("PDF", &["pdf"])
+                            .save_file()
+                            .await
+                            .map(|f| f.path().to_path_buf())
+                    },
+                    Message::ExportPdfPicked,
+                );
+            }
+            Message::ExportPdfPicked(Some(path)) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                let pdf = bd_render::export_pdf(p.editor.document(), &p.images.source(), true);
+                match std::fs::write(&path, pdf) {
+                    Ok(()) => self.info(format!("Album exporté : {}", path.display())),
+                    Err(err) => self.error(format!("Export PDF impossible : {err}")),
+                }
+            }
+            Message::ExportPdfPicked(None) => {}
             Message::CloseProject => {
                 if let Err(err) = self.close_project() {
                     self.error(format!("Fermeture incomplète : {err}"));
@@ -963,6 +1000,7 @@ impl App {
                     "",
                     Message::SaveVersion,
                 );
+                push("Exporter l'album en PDF…".into(), "", Message::ExportPdf);
                 push(
                     "Exporter en dossier (JSON + images)…".into(),
                     "",

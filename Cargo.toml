@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 bd-core = { path = "crates/bd-core" }
 bd-store = { path = "crates/bd-store" }
+bd-render = { path = "crates/bd-render" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -29,6 +30,8 @@ proptest = "1"
 directories = "6"
 iced = { version = "0.14", features = ["tokio", "advanced", "canvas", "image-without-codecs"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+tiny-skia = "0.11"
+ab_glyph = "0.2"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "fs"] }
 

@@ -128,6 +128,8 @@ fn character_removal_cascades_and_undoes() {
             tail: Some(panel.frame.center()),
             text: "Bonjour !".into(),
             speaker: Some(mamie_id),
+            angle: 0.0,
+            color: None,
         },
     })
     .unwrap();
@@ -200,7 +202,10 @@ fn arbitrary_command(doc: &Document, kind: u8, a: usize, b: usize) -> Option<Com
         0 => Command::AddPage {
             chapter: chapter.id,
             index: b % (chapter.pages.len() + 1),
-            page: Page::with_layout(&doc.meta.format, LayoutTemplate::ALL[b % 8]),
+            page: Page::with_layout(
+                &doc.meta.format,
+                LayoutTemplate::ALL[b % LayoutTemplate::ALL.len()],
+            ),
         },
         1 => Command::RemovePage { id: page?.id },
         2 => Command::SetPageScript {
@@ -209,7 +214,11 @@ fn arbitrary_command(doc: &Document, kind: u8, a: usize, b: usize) -> Option<Com
         },
         3 => Command::split_panel(doc, panel?.id, b.is_multiple_of(2))?,
         4 => Command::RemovePanel { id: panel?.id },
-        5 => Command::apply_layout(doc, page?.id, LayoutTemplate::ALL[b % 8])?,
+        5 => Command::apply_layout(
+            doc,
+            page?.id,
+            LayoutTemplate::ALL[b % LayoutTemplate::ALL.len()],
+        )?,
         6 => Command::AddCharacter {
             index: 0,
             character: Character::new(format!("Perso {a}")),
