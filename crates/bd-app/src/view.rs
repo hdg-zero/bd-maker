@@ -2,14 +2,14 @@
 
 use crate::app::{
     App, Message, NEW_TITLE_INPUT, PALETTE_INPUT, Project, Screen, Space, Welcome,
-    kind_description, kind_label, layout_label,
+    balloon_input_id, balloon_kind_label, kind_description, kind_label, layout_label,
 };
-use crate::page_view::{PageView, Part};
+use crate::page_view::{BalloonActions, PageView, Part};
 use crate::theme::{self, FONT_BOLD, FONT_SEMIBOLD, size, space, tokens};
-use bd_core::{LayoutTemplate, ProjectKind};
+use bd_core::{BalloonKind, LayoutTemplate, ProjectKind};
 use iced::widget::{
-    Column, Space as Gap, button, canvas, center, column, container, mouse_area, opaque, row,
-    scrollable, stack, text, text_editor, text_input,
+    Column, Space as Gap, button, canvas, center, column, container, mouse_area, opaque, pick_list,
+    row, scrollable, stack, text, text_editor, text_input,
 };
 use iced::{Alignment, Element, Length, Padding};
 
@@ -374,6 +374,8 @@ fn pages_sidebar(p: &Project) -> El<'_> {
                         on_select: None,
                         images: Some(&p.images),
                         part: Part::All,
+                        balloon: None,
+                        balloon_actions: None,
                     })
                     .width(thumb_w)
                     .height(thumb_w * ratio),
@@ -522,6 +524,12 @@ fn layout_space(p: &Project) -> El<'_> {
             on_select: Some(Message::SelectPanel),
             images: Some(&p.images),
             part,
+            balloon: p.balloon,
+            balloon_actions: (part == Part::Overlay).then_some(BalloonActions {
+                select: Message::SelectBalloon,
+                moved: Message::MoveBalloon,
+                aimed: Message::AimBalloonTail,
+            }),
         })
         .width(Length::Fill)
         .height(Length::Fill)
@@ -534,6 +542,144 @@ fn layout_space(p: &Project) -> El<'_> {
     .width(Length::Fill)
     .height(Length::Fill)
     .into()
+}
+
+/// Type de bulle affiché dans la liste déroulante.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct KindChoice(BalloonKind);
+
+impl std::fmt::Display for KindChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(balloon_kind_label(self.0))
+    }
+}
+
+const KINDS: [KindChoice; 6] = [
+    KindChoice(BalloonKind::Speech),
+    KindChoice(BalloonKind::Shout),
+    KindChoice(BalloonKind::Thought),
+    KindChoice(BalloonKind::Whisper),
+    KindChoice(BalloonKind::Caption),
+    KindChoice(BalloonKind::Sfx),
+];
+
+/// Bulles de la case : ajout, texte, type, suppression. Le déplacement et la queue se
+/// règlent à la souris sur la planche.
+fn balloons_section<'a>(p: &'a Project, panel: &'a bd_core::Panel) -> El<'a> {
+    let add = |kind: BalloonKind, name: &'static str| {
+        btn(label(name))
+            .padding([space::XS, space::S])
+            .style(theme::secondary_button)
+            .on_press(Message::AddBalloon(kind))
+    };
+    let mut list = Column::new().spacing(space::S);
+    for b in &panel.balloons {
+        let id = b.id;
+        let selected = p.balloon == Some(id);
+        let card = column![
+            row![
+                pick_list(
+                    &KINDS[..],
+                    Some(KindChoice(b.kind)),
+                    move |k: KindChoice| { Message::BalloonKindChanged(id, k.0) }
+                )
+                .text_size(size::SMALL)
+                .padding([space::XS, space::S])
+                .width(Length::Fill),
+                btn(label("✕"))
+                    .padding([space::XS, space::S])
+                    .style(theme::ghost_button)
+                    .on_press(Message::DeleteBalloon(id)),
+            ]
+            .spacing(space::XS)
+            .align_y(Alignment::Center),
+            text_input("Texte de la bulle", &b.text)
+                .id(balloon_input_id(id))
+                .on_input(move |s| Message::BalloonTextChanged(id, s))
+                .padding(space::S)
+                .size(size::BODY)
+                .style(theme::input),
+        ]
+        .spacing(space::XS);
+        list = list.push(
+            button(card)
+                .padding(space::S)
+                .width(Length::Fill)
+                .style(theme::card_button(selected))
+                .on_press(Message::SelectBalloon(Some(id))),
+        );
+    }
+    column![
+        section("BULLES"),
+        list,
+        row![
+            add(BalloonKind::Speech, "+ Parole"),
+            add(BalloonKind::Shout, "+ Cri"),
+            add(BalloonKind::Thought, "+ Pensée"),
+        ]
+        .spacing(space::XS),
+        row![
+            add(BalloonKind::Caption, "+ Récitatif"),
+            add(BalloonKind::Sfx, "+ Onomatopée"),
+        ]
+        .spacing(space::XS),
+        muted("Sur la planche : glissez une bulle pour la déplacer, et le rond au bout de sa queue pour viser le personnage."),
+    ]
+    .spacing(space::S)
+    .into()
+}
+
+/// Dessin de la case par l'IA (OpenRouter), ou saisie de la clé si elle manque.
+fn illustration_section<'a>(
+    p: &'a Project,
+    id: bd_core::PanelId,
+    panel: &'a bd_core::Panel,
+) -> El<'a> {
+    let body: El<'a> = if p.ai_key.is_none() {
+        column![
+            muted("Pour dessiner les cases, collez votre clé OpenRouter (openrouter.ai, rubrique Keys). Elle reste sur cet ordinateur."),
+            text_input("sk-or-…", &p.key_draft)
+                .secure(true)
+                .on_input(Message::KeyDraftChanged)
+                .on_submit(Message::SaveKey)
+                .padding(space::S)
+                .size(size::BODY)
+                .style(theme::input),
+            btn(label("Enregistrer la clé"))
+                .width(Length::Fill)
+                .style(theme::secondary_button)
+                .on_press_maybe((!p.key_draft.trim().is_empty()).then_some(Message::SaveKey)),
+        ]
+        .spacing(space::S)
+        .into()
+    } else if p.drawing.contains(&id) {
+        column![
+            btn(label("Dessin en cours…"))
+                .width(Length::Fill)
+                .style(theme::primary_button),
+            muted("Une vingtaine de secondes. Vous pouvez continuer à travailler."),
+        ]
+        .spacing(space::S)
+        .into()
+    } else {
+        let can = !panel.script.trim().is_empty();
+        column![
+            btn(label(if panel.image.is_some() { "Redessiner cette case" } else { "Dessiner cette case" }))
+                .width(Length::Fill)
+                .style(theme::primary_button)
+                .on_press_maybe(can.then_some(Message::DrawPanel(id))),
+            muted(if can {
+                "L'IA dessine la description, les personnages cochés et le style de l'album, au format de la case."
+            } else {
+                "Décrivez d'abord ce qu'on voit dans la case."
+            }),
+        ]
+        .spacing(space::S)
+        .into()
+    };
+    column![section("ILLUSTRATION"), body]
+        .spacing(space::S)
+        .into()
 }
 
 /// Inspecteur contextuel : il change selon la sélection (case, planche).
@@ -576,6 +722,8 @@ fn inspector(p: &Project) -> El<'_> {
                     },
                 ]
                 .spacing(space::S),
+                illustration_section(p, id, panel),
+                balloons_section(p, panel),
                 column![
                     section("DÉCOUPAGE"),
                     row![
@@ -595,23 +743,20 @@ fn inspector(p: &Project) -> El<'_> {
                         .on_press(Message::DeletePanel),
                 ]
                 .spacing(space::S),
-                muted(if panel.image.is_some() {
-                    "Case illustrée. La régénération par l'IA arrive en phase 4."
-                } else {
-                    "L'illustration de la case arrivera avec l'IA image (phase 4)."
-                }),
             ]
             .spacing(space::XL)
             .into()
         }
         (_, None) => page_inspector(p),
     };
-    container(scrollable(content).height(Length::Fill))
-        .width(280)
-        .height(Length::Fill)
-        .padding(space::L)
-        .style(theme::panel)
-        .into()
+    container(
+        scrollable(container(content).padding(Padding::ZERO.right(space::M))).height(Length::Fill),
+    )
+    .width(280)
+    .height(Length::Fill)
+    .padding(space::L)
+    .style(theme::panel)
+    .into()
 }
 
 fn page_inspector(p: &Project) -> El<'_> {
@@ -658,6 +803,15 @@ fn page_inspector(p: &Project) -> El<'_> {
             Column::from_vec(templates)
                 .spacing(space::S)
                 .width(Length::Fill)
+        ]
+        .spacing(space::S),
+        column![
+            section("ILLUSTRATION"),
+            btn(label("Dessiner les cases vides (IA)"))
+                .width(Length::Fill)
+                .style(theme::secondary_button)
+                .on_press(Message::DrawEmptyPanels),
+            muted("Chaque case vide est dessinée au format de son cadre."),
         ]
         .spacing(space::S),
         column![
@@ -741,7 +895,7 @@ impl canvas::Program<Message> for PageThumb {
 
     fn draw(
         &self,
-        state: &(),
+        _state: &(),
         renderer: &iced::Renderer,
         theme: &iced::Theme,
         bounds: iced::Rectangle,
@@ -755,7 +909,15 @@ impl canvas::Program<Message> for PageThumb {
             on_select: None,
             images: None,
             part: Part::All,
+            balloon: None,
+            balloon_actions: None,
         }
-        .draw(state, renderer, theme, bounds, cursor)
+        .draw(
+            &crate::page_view::Drag::default(),
+            renderer,
+            theme,
+            bounds,
+            cursor,
+        )
     }
 }
