@@ -16,6 +16,22 @@ pub struct PageView<'a, Message> {
     /// Vignette : pas de texte, pas d'interaction.
     pub thumbnail: bool,
     pub on_select: Option<fn(Option<PanelId>) -> Message>,
+    /// Illustrations du projet (absentes pour les vignettes de gabarit).
+    pub images: Option<&'a crate::images::ImageCache>,
+    /// Partie dessinée. Le canvas d'iced peint les images au-dessus des tracés d'une même
+    /// couche : pour mettre les bulles par-dessus les illustrations, on empile deux canvas.
+    pub part: Part,
+}
+
+/// Ce qu'un [`PageView`] dessine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// Tout (vignettes).
+    All,
+    /// Papier, fond des cases et illustrations.
+    Base,
+    /// Légendes, bulles, contours et sélection, sans fond.
+    Overlay,
 }
 
 /// Transformation page (mm) → écran (px) pour une zone donnée.
@@ -120,8 +136,10 @@ impl<Message> canvas::Program<Message> for PageView<'_, Message> {
         let fit = Fit::new(self.doc, bounds.size(), self.padding());
         let paper = fit.rect(&self.doc.meta.format.page_rect());
 
+        let base = self.part != Part::Overlay;
+        let overlay = self.part != Part::Base;
         // Ombre portée puis papier.
-        if !self.thumbnail {
+        if base && !self.thumbnail {
             frame.fill_rectangle(
                 paper.position() + Vector::new(0.0, 6.0),
                 paper.size(),
@@ -131,7 +149,9 @@ impl<Message> canvas::Program<Message> for PageView<'_, Message> {
                 },
             );
         }
-        frame.fill_rectangle(paper.position(), paper.size(), tokens::PAPER);
+        if base {
+            frame.fill_rectangle(paper.position(), paper.size(), tokens::PAPER);
+        }
 
         let hovered = if self.thumbnail || self.on_select.is_none() {
             None
@@ -156,9 +176,33 @@ impl<Message> canvas::Program<Message> for PageView<'_, Message> {
             } else {
                 Color::WHITE
             };
-            frame.fill_rectangle(r.position(), r.size(), fill);
+            let picture = panel
+                .image
+                .as_ref()
+                .zip(self.images)
+                .and_then(|(layer, cache)| cache.handle(&layer.image, &panel.frame));
+            let has_picture = picture.is_some();
+            if base {
+                frame.fill_rectangle(r.position(), r.size(), fill);
+                if let Some(handle) = picture {
+                    frame.draw_image(r, &handle);
+                }
+            }
+            if !overlay {
+                continue;
+            }
+            if has_picture && hovered == Some(panel.id) {
+                frame.fill_rectangle(
+                    r.position(),
+                    r.size(),
+                    Color {
+                        a: 0.12,
+                        ..Color::WHITE
+                    },
+                );
+            }
 
-            if !self.thumbnail {
+            if !self.thumbnail && !has_picture {
                 // Numéro de case et début de description.
                 let label = if panel.script.trim().is_empty() {
                     format!("{}", i + 1)
@@ -207,7 +251,7 @@ impl<Message> canvas::Program<Message> for PageView<'_, Message> {
             }
         }
 
-        if page.panels.is_empty() && !self.thumbnail {
+        if page.panels.is_empty() && !self.thumbnail && overlay {
             frame.fill_text(Text {
                 content: "Planche vide : choisissez un gabarit à droite".into(),
                 position: paper.center(),

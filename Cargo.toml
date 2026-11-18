@@ -27,7 +27,8 @@ zstd = "0.14"
 tempfile = "3"
 proptest = "1"
 directories = "6"
-iced = { version = "0.14", features = ["tokio", "advanced", "canvas"] }
+iced = { version = "0.14", features = ["tokio", "advanced", "canvas", "image-without-codecs"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "fs"] }
 
