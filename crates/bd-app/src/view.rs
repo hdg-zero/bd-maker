@@ -4,7 +4,7 @@ use crate::app::{
     App, Message, NEW_TITLE_INPUT, PALETTE_INPUT, Project, Screen, Space, Welcome,
     kind_description, kind_label, layout_label,
 };
-use crate::page_view::PageView;
+use crate::page_view::{PageView, Part};
 use crate::theme::{self, FONT_BOLD, FONT_SEMIBOLD, size, space, tokens};
 use bd_core::{LayoutTemplate, ProjectKind};
 use iced::widget::{
@@ -372,6 +372,8 @@ fn pages_sidebar(p: &Project) -> El<'_> {
                         selected: None,
                         thumbnail: true,
                         on_select: None,
+                        images: Some(&p.images),
+                        part: Part::All,
                     })
                     .width(thumb_w)
                     .height(thumb_w * ratio),
@@ -511,17 +513,20 @@ fn breakdown_space(p: &Project) -> El<'_> {
 }
 
 fn layout_space(p: &Project) -> El<'_> {
-    container(
+    let layer = |part| {
         canvas(PageView {
             doc: p.doc(),
             page: p.page,
             selected: p.panel,
             thumbnail: false,
             on_select: Some(Message::SelectPanel),
+            images: Some(&p.images),
+            part,
         })
         .width(Length::Fill)
-        .height(Length::Fill),
-    )
+        .height(Length::Fill)
+    };
+    container(iced::widget::stack![layer(Part::Base), layer(Part::Overlay)])
     .style(theme::canvas_area)
     .width(Length::Fill)
     .height(Length::Fill)
@@ -587,7 +592,11 @@ fn inspector(p: &Project) -> El<'_> {
                         .on_press(Message::DeletePanel),
                 ]
                 .spacing(space::S),
-                muted("L'illustration de la case arrivera avec l'IA image (phase 4)."),
+                muted(if panel.image.is_some() {
+                    "Case illustrée. La régénération par l'IA arrive en phase 4."
+                } else {
+                    "L'illustration de la case arrivera avec l'IA image (phase 4)."
+                }),
             ]
             .spacing(space::XL)
             .into()
@@ -741,6 +750,8 @@ impl canvas::Program<Message> for PageThumb {
             selected: None,
             thumbnail: true,
             on_select: None,
+            images: None,
+            part: Part::All,
         }
         .draw(state, renderer, theme, bounds, cursor)
     }

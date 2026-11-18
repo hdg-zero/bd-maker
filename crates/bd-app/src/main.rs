@@ -1,6 +1,7 @@
 //! BD Maker : studio de bandes dessinées assisté par IA.
 
 mod app;
+mod images;
 mod page_view;
 mod palette;
 mod recent;

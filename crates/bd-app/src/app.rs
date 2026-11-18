@@ -98,6 +98,8 @@ pub struct Project {
     pub synopsis: text_editor::Content,
     pub page_script: text_editor::Content,
     pub last_edit: Option<Instant>,
+    /// Illustrations des cases, décodées depuis le fichier projet.
+    pub images: crate::images::ImageCache,
 }
 
 impl Project {
@@ -406,7 +408,9 @@ impl App {
             synopsis: text_editor::Content::new(),
             page_script: text_editor::Content::new(),
             last_edit: None,
+            images: crate::images::ImageCache::default(),
         };
+        project.images.load(&project.file);
         project.sync();
         self.screen = Screen::Project(Box::new(project));
     }
