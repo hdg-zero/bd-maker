@@ -4,7 +4,8 @@ use crate::palette;
 use crate::recent::{self, RecentProjects};
 use crate::theme::NoticeKind;
 use bd_core::{
-    Character, CharacterId, Command, Document, Editor, LayoutTemplate, PageId, PanelId, ProjectKind,
+    Balloon, BalloonId, BalloonKind, Character, CharacterId, Command, Document, Editor,
+    LayoutTemplate, PageId, PanelId, ProjectKind,
 };
 use bd_store::{Opened, ProjectFile, StoreError};
 use iced::keyboard::{self, Key, key::Named};
@@ -60,6 +61,56 @@ pub fn kind_description(kind: ProjectKind) -> &'static str {
     }
 }
 
+/// Identifiant du champ de texte d'une bulle (pour lui donner le focus).
+pub fn balloon_input_id(id: BalloonId) -> iced::widget::Id {
+    iced::widget::Id::from(format!("bulle-{}", id.0))
+}
+
+pub fn balloon_kind_label(kind: BalloonKind) -> &'static str {
+    match kind {
+        BalloonKind::Speech => "Parole",
+        BalloonKind::Shout => "Cri",
+        BalloonKind::Thought => "Pensée",
+        BalloonKind::Whisper => "Murmure",
+        BalloonKind::Caption => "Récitatif",
+        BalloonKind::Sfx => "Onomatopée",
+    }
+}
+
+/// Taille d'une bulle d'après son texte (le corps du lettrage est fixe).
+fn balloon_size(
+    images: &crate::images::ImageCache,
+    kind: BalloonKind,
+    text: &str,
+    panel_w: f32,
+) -> (f32, f32) {
+    let lettering = images.lettering();
+    if kind == BalloonKind::Sfx {
+        let em = bd_render::default_size_mm(kind);
+        let w = lettering.line_width(kind, &bd_render::prepare(text), em);
+        return (w + 2.0, em + 2.0);
+    }
+    let max_text = (panel_w * 0.58).clamp(22.0, 52.0);
+    bd_render::fit_balloon(lettering, kind, text, max_text)
+}
+
+/// Redimensionne la bulle pour son nouveau texte en gardant son centre (le haut et le
+/// bord gauche pour un récitatif, calé dans son coin).
+fn resize_keep_center(
+    b: &mut Balloon,
+    images: &crate::images::ImageCache,
+    text: &str,
+    panel_w: f32,
+) {
+    let (w, h) = balloon_size(images, b.kind, text, panel_w);
+    if b.kind == BalloonKind::Caption {
+        b.frame = bd_core::Rect::new(b.frame.x, b.frame.y, w, h);
+    } else {
+        let c = b.frame.center();
+        b.frame = bd_core::Rect::new(c.x - w / 2.0, c.y - h / 2.0, w, h);
+    }
+}
+
 pub fn layout_label(layout: LayoutTemplate) -> &'static str {
     match layout {
         LayoutTemplate::Splash => "Pleine page",
@@ -101,6 +152,13 @@ pub struct Project {
     pub space: Space,
     pub page: PageId,
     pub panel: Option<PanelId>,
+    /// Bulle sélectionnée (dans la case sélectionnée).
+    pub balloon: Option<BalloonId>,
+    /// Clé OpenRouter (dessin des cases), et la saisie en cours.
+    pub ai_key: Option<String>,
+    pub key_draft: String,
+    /// Cases en cours de dessin.
+    pub drawing: std::collections::HashSet<PanelId>,
     pub synopsis: text_editor::Content,
     pub page_script: text_editor::Content,
     pub last_edit: Option<Instant>,
@@ -208,6 +266,18 @@ pub enum Message {
     CharacterDescriptionChanged(CharacterId, String),
     RemoveCharacter(CharacterId),
     TogglePanelCharacter(PanelId, CharacterId),
+    AddBalloon(BalloonKind),
+    SelectBalloon(Option<BalloonId>),
+    BalloonTextChanged(BalloonId, String),
+    BalloonKindChanged(BalloonId, BalloonKind),
+    MoveBalloon(BalloonId, bd_core::Rect),
+    AimBalloonTail(BalloonId, bd_core::Point),
+    DeleteBalloon(BalloonId),
+    KeyDraftChanged(String),
+    SaveKey,
+    DrawPanel(PanelId),
+    DrawEmptyPanels,
+    PanelDrawn(PanelId, Result<Vec<u8>, String>),
     Undo,
     Redo,
 
@@ -413,6 +483,10 @@ impl App {
             space: Space::Write,
             page,
             panel: None,
+            balloon: None,
+            ai_key: bd_ai::ApiKey::load(),
+            key_draft: String::new(),
+            drawing: Default::default(),
             synopsis: text_editor::Content::new(),
             page_script: text_editor::Content::new(),
             last_edit: None,
@@ -521,7 +595,270 @@ impl App {
                 if let Some(p) = self.project_mut() {
                     p.editor.seal();
                     p.panel = panel;
+                    p.balloon = None;
                 }
+            }
+            Message::SelectBalloon(balloon) => {
+                if let Some(p) = self.project_mut() {
+                    p.editor.seal();
+                    if let Some((panel, _)) = balloon.and_then(|b| p.doc().locate_balloon(b)) {
+                        p.panel = Some(panel);
+                    }
+                    p.balloon = balloon;
+                }
+            }
+            Message::AddBalloon(kind) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                let Some(panel) = p.panel.and_then(|id| p.doc().panel(id)).cloned() else {
+                    return Task::none();
+                };
+                let text = match kind {
+                    BalloonKind::Caption => "Pendant ce temps…",
+                    BalloonKind::Sfx => "Boum !",
+                    BalloonKind::Shout => "Attention !",
+                    BalloonKind::Thought => "Hmm…",
+                    _ => "Bonjour !",
+                };
+                let (w, h) = balloon_size(&p.images, kind, text, panel.frame.width);
+                let f = panel.frame;
+                // Première place libre en partant du haut de la case.
+                let x = f.x + (f.width - w) / 2.0;
+                let free = |y: f32| {
+                    panel.balloons.iter().all(|b| {
+                        let o = b.frame;
+                        x + w <= o.x || o.right() <= x || y + h <= o.y || o.bottom() <= y
+                    })
+                };
+                let mut top = f.y + 2.0;
+                while !free(top) && top + h < f.bottom() - 2.0 {
+                    top += 1.0;
+                }
+                if !free(top) {
+                    top = f.y + 2.0;
+                }
+                let frame = if kind == BalloonKind::Caption {
+                    bd_core::Rect::new(f.x, f.y, w, h)
+                } else {
+                    bd_core::Rect::new(x, top, w, h)
+                };
+                let tail = matches!(
+                    kind,
+                    BalloonKind::Speech
+                        | BalloonKind::Shout
+                        | BalloonKind::Thought
+                        | BalloonKind::Whisper
+                )
+                .then(|| {
+                    bd_core::Point::new(
+                        f.x + f.width * 0.5,
+                        (frame.bottom() + 12.0).min(f.bottom() - 2.0),
+                    )
+                });
+                let balloon = Balloon {
+                    id: BalloonId::new(),
+                    kind,
+                    frame,
+                    tail,
+                    text: text.to_owned(),
+                    speaker: panel.characters.first().copied(),
+                    angle: if kind == BalloonKind::Sfx { -8.0 } else { 0.0 },
+                    color: None,
+                };
+                let id = balloon.id;
+                p.editor.seal();
+                p.balloon = Some(id);
+                self.execute(Command::AddBalloon {
+                    panel: panel.id,
+                    index: panel.balloons.len(),
+                    balloon,
+                });
+                return operation::focus(balloon_input_id(id));
+            }
+            Message::BalloonTextChanged(id, text) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                let Some(mut b) = p.doc().balloon(id).cloned() else {
+                    return Task::none();
+                };
+                let panel_w = p
+                    .doc()
+                    .locate_balloon(id)
+                    .and_then(|(panel, _)| p.doc().panel(panel))
+                    .map(|c| c.frame.width)
+                    .unwrap_or(80.0);
+                resize_keep_center(&mut b, &p.images, &text, panel_w);
+                b.text = text;
+                self.execute(Command::UpdateBalloon { balloon: b });
+            }
+            Message::BalloonKindChanged(id, kind) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                let Some(mut b) = p.doc().balloon(id).cloned() else {
+                    return Task::none();
+                };
+                let panel = p
+                    .doc()
+                    .locate_balloon(id)
+                    .and_then(|(c, _)| p.doc().panel(c))
+                    .cloned();
+                let panel_w = panel.as_ref().map(|c| c.frame.width).unwrap_or(80.0);
+                b.kind = kind;
+                let text = b.text.clone();
+                resize_keep_center(&mut b, &p.images, &text, panel_w);
+                if kind == BalloonKind::Caption || kind == BalloonKind::Sfx {
+                    b.tail = None;
+                } else if b.tail.is_none() {
+                    b.tail = Some(bd_core::Point::new(
+                        b.frame.center().x,
+                        b.frame.bottom() + 10.0,
+                    ));
+                }
+                b.angle = if kind == BalloonKind::Sfx { -8.0 } else { 0.0 };
+                p.editor.seal();
+                self.execute(Command::UpdateBalloon { balloon: b });
+            }
+            Message::MoveBalloon(id, frame) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                if let Some(mut b) = p.doc().balloon(id).cloned() {
+                    b.frame = frame;
+                    p.editor.seal();
+                    self.execute(Command::UpdateBalloon { balloon: b });
+                }
+            }
+            Message::AimBalloonTail(id, tail) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                if let Some(mut b) = p.doc().balloon(id).cloned() {
+                    b.tail = Some(tail);
+                    p.editor.seal();
+                    self.execute(Command::UpdateBalloon { balloon: b });
+                }
+            }
+            Message::KeyDraftChanged(s) => {
+                if let Some(p) = self.project_mut() {
+                    p.key_draft = s;
+                }
+            }
+            Message::SaveKey => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                let key = p.key_draft.trim().to_owned();
+                if key.is_empty() {
+                    return Task::none();
+                }
+                let saved = bd_ai::ApiKey::save(&key);
+                p.ai_key = Some(key);
+                p.key_draft.clear();
+                match saved {
+                    Ok(()) => self.info("Clé OpenRouter enregistrée sur cet ordinateur."),
+                    Err(err) => self.error(format!(
+                        "Clé utilisée pour cette session, mais non enregistrée : {err}"
+                    )),
+                }
+            }
+            Message::DrawEmptyPanels => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                let empty: Vec<PanelId> = p
+                    .doc()
+                    .page(p.page)
+                    .map(|page| {
+                        page.panels
+                            .iter()
+                            .filter(|c| c.image.is_none())
+                            .map(|c| c.id)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                return Task::batch(
+                    empty
+                        .into_iter()
+                        .map(|id| Task::done(Message::DrawPanel(id))),
+                );
+            }
+            Message::DrawPanel(id) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                let Some(key) = p.ai_key.clone() else {
+                    self.error(
+                        "Saisissez d'abord votre clé OpenRouter dans l'inspecteur de la case.",
+                    );
+                    return Task::none();
+                };
+                let Some(panel) = p.doc().panel(id) else {
+                    return Task::none();
+                };
+                if panel.script.trim().is_empty() {
+                    self.error("Décrivez d'abord ce qu'on voit dans la case.");
+                    return Task::none();
+                }
+                let prompt = bd_ai::panel_prompt(p.doc(), panel);
+                let aspect = bd_ai::nearest_aspect(panel.frame.width, panel.frame.height);
+                if !p.drawing.insert(id) {
+                    return Task::none();
+                }
+                return Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            bd_ai::generate_image(&key, bd_ai::DEFAULT_MODEL, &prompt, aspect)
+                                .map_err(|e| e.to_string())
+                        })
+                        .await
+                        .unwrap_or_else(|e| Err(e.to_string()))
+                    },
+                    move |result| Message::PanelDrawn(id, result),
+                );
+            }
+            Message::PanelDrawn(id, result) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                p.drawing.remove(&id);
+                let bytes = match result {
+                    Ok(bytes) => bytes,
+                    Err(err) => {
+                        self.error(format!("Dessin impossible : {err}"));
+                        return Task::none();
+                    }
+                };
+                let stored = p.file.put_image(&bytes);
+                match stored {
+                    Ok(hash) => {
+                        p.images.load(&p.file);
+                        p.editor.seal();
+                        self.execute(Command::SetPanelImage {
+                            id,
+                            image: Some(bd_core::ImageLayer {
+                                image: hash,
+                                offset: bd_core::Point::default(),
+                                scale: 1.0,
+                            }),
+                        });
+                        self.info("Case dessinée. Ctrl+Z pour revenir à l'image précédente.");
+                    }
+                    Err(err) => self.error(format!("Image non enregistrée : {err}")),
+                }
+            }
+            Message::DeleteBalloon(id) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                p.editor.seal();
+                if p.balloon == Some(id) {
+                    p.balloon = None;
+                }
+                self.execute(Command::RemoveBalloon { id });
+                self.info("Bulle supprimée. Ctrl+Z pour annuler.");
             }
             Message::PreviousPage | Message::NextPage => {
                 if let Some(p) = self.project_mut() {
@@ -987,6 +1324,18 @@ impl App {
                     );
                     push("Supprimer la case".into(), "", Message::DeletePanel);
                 }
+                if let Some(panel) = p.panel {
+                    push(
+                        "Dessiner cette case (IA)".into(),
+                        "",
+                        Message::DrawPanel(panel),
+                    );
+                }
+                push(
+                    "Dessiner les cases vides de la planche (IA)".into(),
+                    "",
+                    Message::DrawEmptyPanels,
+                );
                 push("Ajouter un personnage".into(), "", Message::AddCharacter);
                 if let Some(label) = p.editor.undo_label() {
                     push(format!("Annuler : {label}"), "Ctrl+Z", Message::Undo);

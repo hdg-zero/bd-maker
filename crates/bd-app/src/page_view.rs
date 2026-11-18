@@ -4,7 +4,7 @@
 //! arrive en phase 2. Cet aperçu sert au socle : voir le découpage, sélectionner une case.
 
 use crate::theme::{FONT, FONT_SEMIBOLD, tokens};
-use bd_core::{BalloonKind, Document, PageId, PanelId};
+use bd_core::{BalloonId, BalloonKind, Document, PageId, PanelId, Seg};
 use iced::mouse;
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke, Text};
 use iced::{Color, Pixels, Point, Rectangle, Renderer, Size, Theme, Vector, alignment};
@@ -21,6 +21,40 @@ pub struct PageView<'a, Message> {
     /// Partie dessinée. Le canvas d'iced peint les images au-dessus des tracés d'une même
     /// couche : pour mettre les bulles par-dessus les illustrations, on empile deux canvas.
     pub part: Part,
+    /// Bulle sélectionnée (poignées affichées).
+    pub balloon: Option<BalloonId>,
+    /// Édition des bulles à la souris (planche principale uniquement).
+    pub balloon_actions: Option<BalloonActions<Message>>,
+}
+
+/// Messages émis quand on manipule une bulle sur la planche.
+pub struct BalloonActions<Message> {
+    pub select: fn(Option<BalloonId>) -> Message,
+    pub moved: fn(BalloonId, bd_core::Rect) -> Message,
+    pub aimed: fn(BalloonId, bd_core::Point) -> Message,
+}
+
+impl<Message> Clone for BalloonActions<Message> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<Message> Copy for BalloonActions<Message> {}
+
+/// Glissement en cours.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Drag {
+    active: Option<DragKind>,
+    /// Position courante du pointeur, en mm.
+    at: bd_core::Point,
+    /// Position au moment du clic, en mm.
+    from: bd_core::Point,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum DragKind {
+    Body(BalloonId),
+    Tail(BalloonId),
 }
 
 /// Ce qu'un [`PageView`] dessine.
@@ -64,6 +98,13 @@ impl Fit {
         }
     }
 
+    fn to_mm(self, p: Point) -> bd_core::Point {
+        bd_core::Point::new(
+            (p.x - self.origin.x) / self.scale,
+            (p.y - self.origin.y) / self.scale,
+        )
+    }
+
     fn point(&self, p: bd_core::Point) -> Point {
         Point::new(
             self.origin.x + p.x * self.scale,
@@ -86,33 +127,130 @@ impl<Message> PageView<'_, Message> {
             .find(|p| fit.rect(&p.frame).contains(position))
             .map(|p| p.id)
     }
+
+    /// Bulle sous le pointeur (la plus haute d'abord).
+    fn balloon_at(&self, at: bd_core::Point) -> Option<BalloonId> {
+        let page = self.doc.page(self.page)?;
+        page.panels
+            .iter()
+            .flat_map(|c| c.balloons.iter())
+            .rev()
+            .find(|b| b.frame.contains(at))
+            .map(|b| b.id)
+    }
+
+    /// Vrai si le pointeur est sur la poignée de queue de la bulle sélectionnée.
+    fn on_tail_handle(&self, at: bd_core::Point, fit: &Fit) -> Option<BalloonId> {
+        let b = self.balloon.and_then(|id| self.doc.balloon(id))?;
+        let tail = b.tail?;
+        let d = ((tail.x - at.x).powi(2) + (tail.y - at.y).powi(2)).sqrt();
+        (d * fit.scale <= 10.0).then_some(b.id)
+    }
+}
+
+/// Contour d'une forme de bulle, en pixels écran.
+fn shape_path(segs: &[Seg], fit: &Fit) -> Path {
+    Path::new(|p| {
+        for s in segs {
+            match *s {
+                Seg::MoveTo(a) => p.move_to(fit.point(a)),
+                Seg::LineTo(a) => p.line_to(fit.point(a)),
+                Seg::QuadTo(c, a) => p.quadratic_curve_to(fit.point(c), fit.point(a)),
+                Seg::CubicTo(c1, c2, a) => {
+                    p.bezier_curve_to(fit.point(c1), fit.point(c2), fit.point(a))
+                }
+                Seg::Close => p.close(),
+            }
+        }
+    })
 }
 
 impl<Message> canvas::Program<Message> for PageView<'_, Message> {
-    type State = ();
+    type State = Drag;
 
     fn update(
         &self,
-        _state: &mut (),
+        state: &mut Drag,
         event: &iced::Event,
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
         let on_select = self.on_select?;
-        if let iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) = event {
-            let position = cursor.position_in(bounds)?;
-            let hit = self.panel_at(bounds.size(), position);
-            return Some(canvas::Action::publish(on_select(hit)).and_capture());
+        let fit = Fit::new(self.doc, bounds.size(), self.padding());
+        match event {
+            iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                let position = cursor.position_in(bounds)?;
+                let at = fit.to_mm(position);
+                if let Some(actions) = self.balloon_actions {
+                    let grabbed = self
+                        .on_tail_handle(at, &fit)
+                        .map(DragKind::Tail)
+                        .or_else(|| self.balloon_at(at).map(DragKind::Body));
+                    if let Some(kind) = grabbed {
+                        *state = Drag {
+                            active: Some(kind),
+                            at,
+                            from: at,
+                        };
+                        let id = match kind {
+                            DragKind::Body(id) | DragKind::Tail(id) => id,
+                        };
+                        return Some(
+                            canvas::Action::publish((actions.select)(Some(id))).and_capture(),
+                        );
+                    }
+                }
+                let hit = self.panel_at(bounds.size(), position);
+                Some(canvas::Action::publish(on_select(hit)).and_capture())
+            }
+            iced::Event::Mouse(mouse::Event::CursorMoved { .. }) if state.active.is_some() => {
+                if let Some(position) = cursor.position_in(bounds) {
+                    state.at = fit.to_mm(position);
+                }
+                Some(canvas::Action::request_redraw().and_capture())
+            }
+            iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                let kind = state.active.take()?;
+                let actions = self.balloon_actions?;
+                let (dx, dy) = (state.at.x - state.from.x, state.at.y - state.from.y);
+                if dx.abs() + dy.abs() < 0.3 {
+                    return Some(canvas::Action::request_redraw());
+                }
+                let message = match kind {
+                    DragKind::Body(id) => {
+                        let b = self.doc.balloon(id)?;
+                        let mut frame = b.frame;
+                        frame.x += dx;
+                        frame.y += dy;
+                        (actions.moved)(id, frame)
+                    }
+                    DragKind::Tail(id) => (actions.aimed)(id, state.at),
+                };
+                Some(canvas::Action::publish(message).and_capture())
+            }
+            _ => None,
         }
-        None
     }
 
     fn mouse_interaction(
         &self,
-        _: &(),
+        state: &Drag,
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
+        if state.active.is_some() {
+            return mouse::Interaction::Grabbing;
+        }
+        if let (Some(p), Some(_)) = (cursor.position_in(bounds), self.balloon_actions) {
+            let fit = Fit::new(self.doc, bounds.size(), self.padding());
+            let at = fit.to_mm(p);
+            if self.on_tail_handle(at, &fit).is_some() {
+                return mouse::Interaction::Crosshair;
+            }
+            if self.balloon_at(at).is_some() {
+                return mouse::Interaction::Grab;
+            }
+        }
         match cursor.position_in(bounds) {
             Some(p) if self.on_select.is_some() && self.panel_at(bounds.size(), p).is_some() => {
                 mouse::Interaction::Pointer
@@ -123,7 +261,7 @@ impl<Message> canvas::Program<Message> for PageView<'_, Message> {
 
     fn draw(
         &self,
-        _state: &(),
+        state: &Drag,
         renderer: &Renderer,
         _theme: &Theme,
         bounds: Rectangle,
@@ -250,6 +388,63 @@ impl<Message> canvas::Program<Message> for PageView<'_, Message> {
                     Stroke::default()
                         .with_width(if self.thumbnail { 2.0 } else { 3.0 })
                         .with_color(tokens::ACCENT),
+                );
+            }
+        }
+
+        // Bulle sélectionnée : cadre pointillé, poignée de queue, aperçu du glissement.
+        if overlay
+            && self.balloon_actions.is_some()
+            && let Some(b) = self.balloon.and_then(|id| self.doc.balloon(id))
+        {
+            let mut b = b.clone();
+            match state.active {
+                Some(DragKind::Body(id)) if id == b.id => {
+                    b.frame.x += state.at.x - state.from.x;
+                    b.frame.y += state.at.y - state.from.y;
+                }
+                Some(DragKind::Tail(id)) if id == b.id => b.tail = Some(state.at),
+                _ => {}
+            }
+            let accent = tokens::ACCENT;
+            if state.active.is_some() {
+                // Aperçu de la bulle à sa nouvelle place.
+                let shape = bd_core::balloon_shape(&b);
+                for segs in std::iter::once(&shape.outline).chain(shape.extras.iter()) {
+                    if segs.is_empty() {
+                        continue;
+                    }
+                    let path = shape_path(segs, &fit);
+                    frame.fill(
+                        &path,
+                        Color {
+                            a: 0.75,
+                            ..Color::WHITE
+                        },
+                    );
+                    frame.stroke(&path, Stroke::default().with_width(2.0).with_color(accent));
+                }
+            }
+            let r = fit.rect(&b.frame);
+            frame.stroke(
+                &Path::rectangle(
+                    r.position() - Vector::new(3.0, 3.0),
+                    Size::new(r.width + 6.0, r.height + 6.0),
+                ),
+                Stroke {
+                    line_dash: canvas::LineDash {
+                        segments: &[5.0, 4.0],
+                        offset: 0,
+                    },
+                    ..Stroke::default().with_width(1.5).with_color(accent)
+                },
+            );
+            if let Some(tail) = b.tail {
+                let t = fit.point(tail);
+                frame.fill(&Path::circle(t, 7.0), Color::WHITE);
+                frame.stroke(
+                    &Path::circle(t, 7.0),
+                    Stroke::default().with_width(2.5).with_color(accent),
                 );
             }
         }

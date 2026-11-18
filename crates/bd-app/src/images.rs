@@ -56,6 +56,11 @@ impl ImageCache {
         }
     }
 
+    /// Les polices du lettrage.
+    pub fn lettering(&self) -> &Lettering {
+        &self.lettering
+    }
+
     /// Les images décodées, pour l'export.
     pub fn source(&self) -> impl Fn(&ImageHash) -> Option<Arc<RgbaImage>> + '_ {
         |h| self.decoded.borrow().get(h).cloned()

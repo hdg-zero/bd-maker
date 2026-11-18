@@ -25,6 +25,8 @@ allow = [
     "CC0-1.0",
     "BSL-1.0",
     "Unlicense",
+    # Liste des autorités de certification (webpki-roots, via ureq) : licence de données permissive.
+    "CDLA-Permissive-2.0",
     "MPL-2.0", # option-ext (via directories), copyleft limité au fichier : compatible
 ]
 
