@@ -526,7 +526,10 @@ fn layout_space(p: &Project) -> El<'_> {
         .width(Length::Fill)
         .height(Length::Fill)
     };
-    container(iced::widget::stack![layer(Part::Base), layer(Part::Overlay)])
+    container(iced::widget::stack![
+        layer(Part::Base),
+        layer(Part::Overlay)
+    ])
     .style(theme::canvas_area)
     .width(Length::Fill)
     .height(Length::Fill)

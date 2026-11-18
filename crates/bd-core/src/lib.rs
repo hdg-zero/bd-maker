@@ -11,6 +11,7 @@ pub mod history;
 pub mod ids;
 pub mod layout;
 pub mod model;
+pub mod shape;
 
 pub use command::{Command, validate_document};
 pub use error::CoreError;
@@ -22,3 +23,4 @@ pub use model::{
     Balloon, BalloonKind, Chapter, Character, Document, ImageLayer, Page, Panel, ProjectKind,
     ProjectMeta,
 };
+pub use shape::{BalloonShape, Seg, balloon_shape, balloon_size_for_text};

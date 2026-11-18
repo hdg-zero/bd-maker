@@ -150,6 +150,8 @@ pub enum BalloonKind {
     Whisper,
     /// Récitatif (cartouche rectangulaire, voix du narrateur).
     Caption,
+    /// Onomatopée : lettres dessinées dans l'image, sans bulle (« BLAM ! »).
+    Sfx,
 }
 
 /// Une bulle ou un récitatif. Le texte reste du vrai texte, jamais incrusté dans l'image.
@@ -166,6 +168,12 @@ pub struct Balloon {
     /// Personnage qui parle.
     #[serde(default)]
     pub speaker: Option<CharacterId>,
+    /// Inclinaison en degrés (onomatopées), dans le sens horaire.
+    #[serde(default)]
+    pub angle: f32,
+    /// Couleur des lettres (onomatopées) ; noir si absente.
+    #[serde(default)]
+    pub color: Option<[u8; 3]>,
 }
 
 /// Un personnage du casting.

@@ -47,6 +47,7 @@ Les nouveaux projets sont créés dans `~/Documents/BD Maker/`.
 |---|---|
 | `bd-core` | Modèle (projet → chapitres → planches → cases → bulles, personnages), commandes réversibles, annuler/rétablir, gabarits. Aucune dépendance UI. |
 | `bd-store` | Fichier projet `.bdm` (SQLite) : journal des commandes, instantanés, versions, images dédoublonnées (BLAKE3), export « dossier ouvert ». |
+| `bd-render` | Rendu des planches (illustrations recadrées, cases, bulles, lettrage) partagé par l'aperçu et l'export PDF. Bulles ajustées à leur texte, queue courbe d'un seul tenant, cris, pensées, récitatifs, onomatopées. |
 | `bd-app` | Interface iced 0.14 : thème maison, espaces, inspecteur, palette, aperçu de planche. |
 
 **Toute modification passe par une `Command`** du cœur. Appliquer une commande renvoie son
@@ -66,6 +67,21 @@ Un seul fichier, qui est une base SQLite (`application_id` = `BDM1`) :
 Le fichier est verrouillé tant qu'il est ouvert (deux fenêtres ne peuvent pas modifier le même
 projet). À la fermeture, il est compacté en un seul fichier, sans fichiers `-wal` à côté.
 
+### Fabriquer un album à partir d'un scénario
+
+`crates/bd-render/examples` contient deux outils :
+
+```sh
+# Proportions de chaque case (pour générer les images au bon format)
+cargo run --release -p bd-render --example assembler_album -- plan scenario.json plan.json
+# Scénario + images -> projet .bdm (bulles dimensionnées et placées automatiquement)
+cargo run --release -p bd-render --example assembler_album -- album scenario.json images/ album.bdm
+# Projet -> PDF (couverture + planches) et PNG à 300 dpi
+cargo run --release -p bd-render --example exporter_album -- album.bdm sortie/album
+```
+
+Dans l'appli, la palette `Ctrl+K` propose aussi « Exporter l'album en PDF… ».
+
 ## Développement
 
 ```sh
@@ -80,5 +96,6 @@ brutalement (`abort`) ne perd aucune modification ; un second accès au même pr
 
 ## Licence
 
-Apache 2.0, voir [LICENSE](LICENSE). La police Inter (`assets/fonts`) est sous licence SIL
-Open Font License 1.1, voir [assets/fonts/Inter-OFL.txt](assets/fonts/Inter-OFL.txt).
+Apache 2.0, voir [LICENSE](LICENSE). Les polices de `assets/fonts` (Inter pour l'interface,
+Patrick Hand et Bangers pour le lettrage) sont sous licence SIL Open Font License 1.1 : voir
+les fichiers `*-OFL.txt` à côté.

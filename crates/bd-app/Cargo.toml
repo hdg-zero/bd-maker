@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 bd-core.workspace = true
 bd-store.workspace = true
+bd-render.workspace = true
 iced.workspace = true
 image.workspace = true
 rfd.workspace = true

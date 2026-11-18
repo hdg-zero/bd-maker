@@ -151,6 +151,13 @@ impl<Message> canvas::Program<Message> for PageView<'_, Message> {
         }
         if base {
             frame.fill_rectangle(paper.position(), paper.size(), tokens::PAPER);
+            if let Some(cache) = self.images {
+                // Planche dessinée par le moteur d'export (images, cases, bulles, lettrage),
+                // à 1,5 fois la taille affichée pour rester nette.
+                let k = (fit.scale * 1.5).max(0.5);
+                let handle = cache.page(self.doc, page, k, !self.thumbnail);
+                frame.draw_image(paper, &handle);
+            }
         }
 
         let hovered = if self.thumbnail || self.on_select.is_none() {
@@ -176,22 +183,14 @@ impl<Message> canvas::Program<Message> for PageView<'_, Message> {
             } else {
                 Color::WHITE
             };
-            let picture = panel
-                .image
-                .as_ref()
-                .zip(self.images)
-                .and_then(|(layer, cache)| cache.handle(&layer.image, &panel.frame));
-            let has_picture = picture.is_some();
-            if base {
+            let has_picture = panel.image.is_some() && self.images.is_some();
+            if base && self.images.is_none() {
                 frame.fill_rectangle(r.position(), r.size(), fill);
-                if let Some(handle) = picture {
-                    frame.draw_image(r, &handle);
-                }
             }
             if !overlay {
                 continue;
             }
-            if has_picture && hovered == Some(panel.id) {
+            if self.images.is_some() && hovered == Some(panel.id) {
                 frame.fill_rectangle(
                     r.position(),
                     r.size(),
@@ -229,14 +228,18 @@ impl<Message> canvas::Program<Message> for PageView<'_, Message> {
                 }
             }
 
-            for balloon in &panel.balloons {
-                draw_balloon(&mut frame, &fit, balloon, self.thumbnail);
+            if self.images.is_none() {
+                for balloon in &panel.balloons {
+                    draw_balloon(&mut frame, &fit, balloon, self.thumbnail);
+                }
             }
 
-            frame.stroke(
-                &Path::rectangle(r.position(), r.size()),
-                Stroke::default().with_width(line).with_color(tokens::INK),
-            );
+            if self.images.is_none() {
+                frame.stroke(
+                    &Path::rectangle(r.position(), r.size()),
+                    Stroke::default().with_width(line).with_color(tokens::INK),
+                );
+            }
             if selected {
                 let grow = if self.thumbnail { 1.0 } else { 3.0 };
                 frame.stroke(
