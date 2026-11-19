@@ -142,7 +142,12 @@ fn download(url: &str) -> Result<Vec<u8>, AiError> {
 }
 
 /// Dessine une image (appel bloquant : à lancer hors du fil de l'interface).
-pub fn generate_image(key: &str, model: &str, prompt: &str, aspect: &str) -> Result<Vec<u8>, AiError> {
+pub fn generate_image(
+    key: &str,
+    model: &str,
+    prompt: &str,
+    aspect: &str,
+) -> Result<Vec<u8>, AiError> {
     if key.trim().is_empty() {
         return Err(AiError::NoKey);
     }
@@ -164,7 +169,11 @@ pub fn generate_image(key: &str, model: &str, prompt: &str, aspect: &str) -> Res
     if status >= 400 {
         let message = serde_json::from_str::<serde_json::Value>(&text)
             .ok()
-            .and_then(|v| v.pointer("/error/message").and_then(|m| m.as_str()).map(str::to_owned))
+            .and_then(|v| {
+                v.pointer("/error/message")
+                    .and_then(|m| m.as_str())
+                    .map(str::to_owned)
+            })
             .unwrap_or_else(|| truncate(&text));
         return Err(AiError::Http { status, message });
     }
@@ -179,7 +188,8 @@ pub struct ApiKey;
 
 impl ApiKey {
     fn path() -> Option<PathBuf> {
-        directories::ProjectDirs::from("", "", "BD Maker").map(|d| d.config_dir().join("openrouter.key"))
+        directories::ProjectDirs::from("", "", "BD Maker")
+            .map(|d| d.config_dir().join("openrouter.key"))
     }
 
     pub fn load() -> Option<String> {
@@ -194,7 +204,8 @@ impl ApiKey {
     }
 
     pub fn save(key: &str) -> std::io::Result<()> {
-        let path = Self::path().ok_or_else(|| std::io::Error::other("dossier de configuration introuvable"))?;
+        let path = Self::path()
+            .ok_or_else(|| std::io::Error::other("dossier de configuration introuvable"))?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }

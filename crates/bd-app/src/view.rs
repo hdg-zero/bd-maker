@@ -554,14 +554,90 @@ impl std::fmt::Display for KindChoice {
     }
 }
 
-const KINDS: [KindChoice; 6] = [
-    KindChoice(BalloonKind::Speech),
-    KindChoice(BalloonKind::Shout),
-    KindChoice(BalloonKind::Thought),
+const KINDS: [KindChoice; 11] = {
+    let mut out = [KindChoice(BalloonKind::Speech); 11];
+    let mut i = 0;
+    while i < 11 {
+        out[i] = KindChoice(BalloonKind::ALL[i]);
+        i += 1;
+    }
+    out
+};
+
+/// Bulles proposées dans « + Autre bulle… » (les plus courantes ont leur bouton).
+const MORE_KINDS: [KindChoice; 6] = [
     KindChoice(BalloonKind::Whisper),
-    KindChoice(BalloonKind::Caption),
-    KindChoice(BalloonKind::Sfx),
+    KindChoice(BalloonKind::Boxed),
+    KindChoice(BalloonKind::Radio),
+    KindChoice(BalloonKind::Shaky),
+    KindChoice(BalloonKind::Icy),
+    KindChoice(BalloonKind::Monster),
 ];
+
+/// Couleurs proposées : fond de la bulle, ou lettres d'une onomatopée.
+const BALLOON_COLORS: [(Option<[u8; 3]>, &str); 6] = [
+    (None, "Par défaut"),
+    (Some([255, 241, 168]), "Jaune"),
+    (Some([255, 214, 222]), "Rose"),
+    (Some([206, 232, 255]), "Bleu"),
+    (Some([214, 244, 208]), "Vert"),
+    (Some([36, 34, 44]), "Noir"),
+];
+const SFX_COLORS: [(Option<[u8; 3]>, &str); 6] = [
+    (None, "Jaune"),
+    (Some([236, 64, 52]), "Rouge"),
+    (Some([255, 140, 26]), "Orange"),
+    (Some([64, 150, 236]), "Bleu"),
+    (Some([92, 196, 84]), "Vert"),
+    (Some([250, 248, 240]), "Blanc"),
+];
+
+/// Rangée de pastilles de couleur pour une bulle.
+fn color_swatches<'a>(b: &bd_core::Balloon) -> El<'a> {
+    let id = b.id;
+    let palette = if b.kind == BalloonKind::Sfx {
+        &SFX_COLORS
+    } else {
+        &BALLOON_COLORS
+    };
+    let default = match b.kind {
+        BalloonKind::Sfx => [255, 214, 64],
+        BalloonKind::Caption => [255, 236, 170],
+        BalloonKind::Icy => [226, 242, 252],
+        BalloonKind::Monster => [24, 18, 26],
+        _ => [255, 255, 255],
+    };
+    let current = b.color;
+    iced::widget::Row::from_iter(palette.iter().map(|&(color, _name)| {
+        let [r, g, bl] = color.unwrap_or(default);
+        let chosen = current == color;
+        button(Gap::new().width(18).height(18))
+            .padding(0)
+            .style(move |_t, status| {
+                let hover = matches!(status, button::Status::Hovered);
+                button::Style {
+                    background: Some(iced::Color::from_rgb8(r, g, bl).into()),
+                    border: iced::Border {
+                        color: if chosen {
+                            tokens::ACCENT
+                        } else if hover {
+                            tokens::TEXT
+                        } else {
+                            tokens::BORDER
+                        },
+                        width: if chosen { 2.5 } else { 1.0 },
+                        radius: 9.0.into(),
+                    },
+                    ..button::Style::default()
+                }
+            })
+            .on_press(Message::BalloonColorChanged(id, color))
+            .into()
+    }))
+    .spacing(space::XS)
+    .align_y(Alignment::Center)
+    .into()
+}
 
 /// Bulles de la case : ajout, texte, type, suppression. Le déplacement et la queue se
 /// règlent à la souris sur la planche.
@@ -599,6 +675,7 @@ fn balloons_section<'a>(p: &'a Project, panel: &'a bd_core::Panel) -> El<'a> {
                 .padding(space::S)
                 .size(size::BODY)
                 .style(theme::input),
+            color_swatches(b),
         ]
         .spacing(space::XS);
         list = list.push(
@@ -623,7 +700,14 @@ fn balloons_section<'a>(p: &'a Project, panel: &'a bd_core::Panel) -> El<'a> {
             add(BalloonKind::Sfx, "+ Onomatopée"),
         ]
         .spacing(space::XS),
-        muted("Sur la planche : glissez une bulle pour la déplacer, et le rond au bout de sa queue pour viser le personnage."),
+        pick_list(&MORE_KINDS[..], None::<KindChoice>, |k: KindChoice| {
+            Message::AddBalloon(k.0)
+        })
+        .placeholder("+ Autre bulle…")
+        .text_size(size::SMALL)
+        .padding([space::XS, space::S])
+        .width(Length::Fill),
+        muted("Sur la planche : glissez une bulle pour la déplacer, et le rond au bout de sa queue pour viser le personnage. Les pastilles changent la couleur du fond (ou des lettres d'une onomatopée)."),
     ]
     .spacing(space::S)
     .into()
