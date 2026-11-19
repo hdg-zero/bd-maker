@@ -8,6 +8,11 @@
 //! - **Cri** : éclat à pointes irrégulières ; une pointe allongée sert de queue.
 //! - **Pensée** : nuage à festons, et trois petites bulles vers le personnage.
 //! - **Récitatif** : cartouche rectangulaire.
+//! - **Carrée** : rectangle à coins arrondis, queue droite.
+//! - **Radio** : contour de parole, queue en éclair (téléphone, écran, robot).
+//! - **Tremblante** : contour ondulé (voix faible, peur, froid).
+//! - **Glaciale** : stalactites pendues sous la bulle.
+//! - **Monstre** : contour irrégulier qui dégouline, fond noir.
 
 use crate::geometry::{Point, Rect};
 use crate::model::{Balloon, BalloonKind};
@@ -44,7 +49,13 @@ pub fn balloon_size_for_text(kind: BalloonKind, text_w: f32, text_h: f32) -> (f3
         BalloonKind::Sfx => (text_w + 2.0, text_h + 2.0),
         BalloonKind::Shout => (text_w * 1.72 + 6.0, text_h * 1.75 + 6.0),
         BalloonKind::Thought => (text_w * 1.55 + 6.0, text_h * 1.6 + 6.0),
-        BalloonKind::Speech | BalloonKind::Whisper => (text_w * 1.24 + 5.0, text_h * 1.3 + 4.4),
+        BalloonKind::Boxed => (text_w * 1.08 + 5.0, text_h * 1.12 + 4.0),
+        BalloonKind::Monster => (text_w * 1.32 + 6.0, text_h * 1.4 + 5.0),
+        BalloonKind::Speech
+        | BalloonKind::Whisper
+        | BalloonKind::Radio
+        | BalloonKind::Shaky
+        | BalloonKind::Icy => (text_w * 1.24 + 5.0, text_h * 1.3 + 4.4),
     }
 }
 
@@ -92,11 +103,16 @@ impl Ellipse {
     /// Point d'une « super-ellipse » (exposant 2,6) : plus pleine qu'une ellipse, elle
     /// épouse mieux un bloc de texte, comme les bulles tracées à la main.
     fn round_at(&self, t: f32) -> Point {
-        const E: f32 = 2.0 / 2.6;
+        self.super_at(t, 2.6, 1.0)
+    }
+
+    /// Point d'une super-ellipse d'exposant `n`, à `k` fois le rayon.
+    fn super_at(&self, t: f32, n: f32, k: f32) -> Point {
+        let e = 2.0 / n;
         let (c, s) = (t.cos(), t.sin());
         Point::new(
-            self.c.x + self.a * c.signum() * c.abs().powf(E),
-            self.c.y + self.b * s.signum() * s.abs().powf(E),
+            self.c.x + self.a * k * c.signum() * c.abs().powf(e),
+            self.c.y + self.b * k * s.signum() * s.abs().powf(e),
         )
     }
 
@@ -178,34 +194,146 @@ fn shorten_tail(e: &Ellipse, theta: f32, tip: Point) -> Point {
     lerp(edge, tip, target / l)
 }
 
+/// Bord de la bulle à l'angle `t`, selon son type.
+fn body_at(kind: BalloonKind, e: &Ellipse, s: u32, t: f32) -> Point {
+    match kind {
+        // Coins arrondis : super-ellipse très « carrée ».
+        BalloonKind::Boxed => e.super_at(t, 9.0, 1.0),
+        // Ondulation régulière et serrée.
+        BalloonKind::Shaky => {
+            let waves = (PI * (e.a + e.b) / 3.6).round().max(8.0);
+            e.super_at(t, 2.6, 0.955 + 0.045 * (t * waves).sin())
+        }
+        // Bosses lentes et irrégulières.
+        BalloonKind::Monster => {
+            let phase = jitter(s, 7) * TAU;
+            let k = 0.93 + 0.04 * (t * 3.0 + phase).sin() + 0.03 * (t * 5.0 + phase * 1.7).sin();
+            e.super_at(t, 2.4, k)
+        }
+        _ => e.round_at(t),
+    }
+}
+
+/// Pendants sous la bulle : stalactites (glaciale) ou coulures (monstre). Remplace
+/// certains points du bas du contour par une pointe vers le bas.
+fn hang(kind: BalloonKind, e: &Ellipse, s: u32, pts: &mut [Point], ts: &[f32]) {
+    let (every, short, long) = match kind {
+        BalloonKind::Icy => (4, 2.2, 4.6),
+        BalloonKind::Monster => (9, 1.8, 4.2),
+        _ => return,
+    };
+    let n = pts.len();
+    let mut k = 0;
+    for i in 2..n.saturating_sub(2) {
+        // Seulement sur le bas de la bulle, loin des bords latéraux.
+        if ts[i].sin() < 0.55 {
+            continue;
+        }
+        k += 1;
+        if k % every != every / 2 {
+            continue;
+        }
+        let l = short + (long - short) * jitter(s, i + 300);
+        let l = l.min(e.b * 0.9);
+        pts[i] = Point::new(pts[i].x, pts[i].y + l);
+    }
+}
+
+/// Bulle de parole et ses variantes : contour d'un seul tenant avec la queue.
 fn speech(b: &Balloon) -> Vec<Seg> {
     let e = Ellipse::of(&b.frame);
-    let Some(tip) = b.tail.filter(|t| outside(b, *t)) else {
-        let mut out = vec![Seg::MoveTo(e.round_at(0.0))];
-        out.extend((1..96).map(|i| Seg::LineTo(e.round_at(TAU * i as f32 / 96.0))));
+    let s = seed(b);
+    let steps = 96;
+    let tip = b.tail.filter(|t| outside(b, *t));
+    let theta = tip.map(|t| e.param_toward(t)).unwrap_or(0.0);
+    // Base de la queue, en angle.
+    let base = (e.a.min(e.b) * 0.5).clamp(2.4, 5.0);
+    let delta = if tip.is_some() {
+        (base / 2.0 / e.mean_radius()).min(0.6)
+    } else {
+        0.0
+    };
+    let start = theta + delta;
+    let end = theta + TAU - delta;
+    let n = if tip.is_some() { steps + 1 } else { steps };
+    let ts: Vec<f32> = (0..n)
+        .map(|i| start + (end - start) * i as f32 / steps as f32)
+        .collect();
+    let mut pts: Vec<Point> = ts.iter().map(|&t| body_at(b.kind, &e, s, t)).collect();
+    hang(b.kind, &e, s, &mut pts, &ts);
+    let mut out = vec![Seg::MoveTo(pts[0])];
+    if b.kind == BalloonKind::Monster {
+        // Contour adouci : quadratiques par les milieux.
+        for w in pts.windows(2).skip(1) {
+            out.push(Seg::QuadTo(w[0], lerp(w[0], w[1], 0.5)));
+        }
+        out.push(Seg::LineTo(pts[n - 1]));
+    } else {
+        out.extend(pts[1..].iter().map(|&p| Seg::LineTo(p)));
+    }
+    let Some(tip) = tip else {
         out.push(Seg::Close);
         return out;
     };
-    let theta = e.param_toward(tip);
     let tip = shorten_tail(&e, theta, tip);
-    // Base de la queue, en angle.
-    let base = (e.a.min(e.b) * 0.5).clamp(2.4, 5.0);
-    let delta = (base / 2.0 / e.mean_radius()).min(0.6);
-    // Courbure de la queue, vers le côté opposé au centre de la page de la bulle.
-    let bend = if (tip.x - e.c.x) >= 0.0 { 0.12 } else { -0.12 };
-    let steps = 96;
-    let start = theta + delta;
-    let end = theta + TAU - delta;
-    let mut out = vec![Seg::MoveTo(e.round_at(start))];
-    for i in 1..=steps {
-        let t = start + (end - start) * i as f32 / steps as f32;
-        out.push(Seg::LineTo(e.round_at(t)));
+    let left = pts[n - 1];
+    let right = pts[0];
+    match b.kind {
+        BalloonKind::Radio => out.extend(lightning(left, right, tip)),
+        BalloonKind::Boxed => {
+            out.push(Seg::LineTo(tip));
+            out.push(Seg::LineTo(right));
+        }
+        _ => {
+            // Courbure de la queue, vers l'extérieur.
+            let bend = if (tip.x - e.c.x) >= 0.0 { 0.12 } else { -0.12 };
+            out.push(Seg::QuadTo(tail_control(left, tip, bend), tip));
+            out.push(Seg::QuadTo(tail_control(tip, right, bend), right));
+        }
     }
-    let left = e.round_at(end);
-    let right = e.round_at(start);
-    out.push(Seg::QuadTo(tail_control(left, tip, bend), tip));
-    out.push(Seg::QuadTo(tail_control(tip, right, bend), right));
     out.push(Seg::Close);
+    out
+}
+
+/// Queue en éclair : un zigzag qui s'affine de la base jusqu'à la pointe.
+fn lightning(left: Point, right: Point, tip: Point) -> Vec<Seg> {
+    let m = lerp(left, right, 0.5);
+    let d = sub(tip, m);
+    let l = len(d).max(0.01);
+    let nrm = Point::new(-d.y / l, d.x / l);
+    let half = len(sub(right, left)) / 2.0;
+    let zig = (l * 0.2).clamp(1.8, 3.4);
+    // Points de la ligne médiane, décalés alternativement.
+    let mids: Vec<(Point, f32)> = [(0.34, 1.0), (0.67, -1.0)]
+        .iter()
+        .map(|&(t, side)| {
+            let c = lerp(m, tip, t);
+            (
+                Point::new(c.x + nrm.x * zig * side, c.y + nrm.y * zig * side),
+                1.0 - t,
+            )
+        })
+        .collect();
+    // Côté gauche en descendant, côté droit en remontant.
+    let side = |c: Point, w: f32, sign: f32| {
+        let off = (half * w).max(0.6) * sign;
+        Point::new(c.x + nrm.x * off, c.y + nrm.y * off)
+    };
+    // `left` est du côté +nrm ou -nrm selon le sens du contour.
+    let sign = if (left.x - m.x) * nrm.x + (left.y - m.y) * nrm.y >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let mut out = Vec::new();
+    for &(c, w) in &mids {
+        out.push(Seg::LineTo(side(c, w, sign)));
+    }
+    out.push(Seg::LineTo(tip));
+    for &(c, w) in mids.iter().rev() {
+        out.push(Seg::LineTo(side(c, w, -sign)));
+    }
+    out.push(Seg::LineTo(right));
     out
 }
 
@@ -312,11 +440,27 @@ pub fn balloon_shape(b: &Balloon) -> BalloonShape {
             dashed: false,
             text_box: inset(f, 1.0, 2.0),
         },
-        BalloonKind::Speech | BalloonKind::Whisper => BalloonShape {
+        BalloonKind::Speech
+        | BalloonKind::Whisper
+        | BalloonKind::Radio
+        | BalloonKind::Shaky
+        | BalloonKind::Icy => BalloonShape {
             outline: speech(b),
             extras: Vec::new(),
             dashed: b.kind == BalloonKind::Whisper,
             text_box: inset(f, 0.766, 0.4),
+        },
+        BalloonKind::Boxed => BalloonShape {
+            outline: speech(b),
+            extras: Vec::new(),
+            dashed: false,
+            text_box: inset(f, 0.9, 0.6),
+        },
+        BalloonKind::Monster => BalloonShape {
+            outline: speech(b),
+            extras: Vec::new(),
+            dashed: false,
+            text_box: inset(f, 0.72, 0.4),
         },
         BalloonKind::Shout => BalloonShape {
             outline: shout(b),
@@ -368,6 +512,11 @@ mod tests {
             BalloonKind::Speech,
             BalloonKind::Shout,
             BalloonKind::Whisper,
+            BalloonKind::Boxed,
+            BalloonKind::Radio,
+            BalloonKind::Shaky,
+            BalloonKind::Icy,
+            BalloonKind::Monster,
         ] {
             let b = balloon(kind, Some(tip));
             let s = balloon_shape(&b);
@@ -387,13 +536,7 @@ mod tests {
 
     #[test]
     fn text_box_stays_inside_balloon() {
-        for kind in [
-            BalloonKind::Speech,
-            BalloonKind::Shout,
-            BalloonKind::Thought,
-            BalloonKind::Caption,
-            BalloonKind::Sfx,
-        ] {
+        for kind in BalloonKind::ALL {
             let b = balloon(kind, None);
             let s = balloon_shape(&b);
             assert!(b.frame.contains_rect(&s.text_box), "{kind:?}");

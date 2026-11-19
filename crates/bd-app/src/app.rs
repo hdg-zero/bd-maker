@@ -74,6 +74,11 @@ pub fn balloon_kind_label(kind: BalloonKind) -> &'static str {
         BalloonKind::Whisper => "Murmure",
         BalloonKind::Caption => "Récitatif",
         BalloonKind::Sfx => "Onomatopée",
+        BalloonKind::Boxed => "Carrée",
+        BalloonKind::Radio => "Radio, téléphone",
+        BalloonKind::Shaky => "Tremblante",
+        BalloonKind::Icy => "Glaciale",
+        BalloonKind::Monster => "Monstre",
     }
 }
 
@@ -273,6 +278,7 @@ pub enum Message {
     MoveBalloon(BalloonId, bd_core::Rect),
     AimBalloonTail(BalloonId, bd_core::Point),
     DeleteBalloon(BalloonId),
+    BalloonColorChanged(BalloonId, Option<[u8; 3]>),
     KeyDraftChanged(String),
     SaveKey,
     DrawPanel(PanelId),
@@ -619,6 +625,10 @@ impl App {
                     BalloonKind::Sfx => "Boum !",
                     BalloonKind::Shout => "Attention !",
                     BalloonKind::Thought => "Hmm…",
+                    BalloonKind::Radio => "Allô ? Vous m'entendez ?",
+                    BalloonKind::Shaky => "J'ai… j'ai froid…",
+                    BalloonKind::Icy => "Sortez d'ici.",
+                    BalloonKind::Monster => "Grrraaah !",
                     _ => "Bonjour !",
                 };
                 let (w, h) = balloon_size(&p.images, kind, text, panel.frame.width);
@@ -643,14 +653,7 @@ impl App {
                 } else {
                     bd_core::Rect::new(x, top, w, h)
                 };
-                let tail = matches!(
-                    kind,
-                    BalloonKind::Speech
-                        | BalloonKind::Shout
-                        | BalloonKind::Thought
-                        | BalloonKind::Whisper
-                )
-                .then(|| {
+                let tail = kind.has_tail().then(|| {
                     bd_core::Point::new(
                         f.x + f.width * 0.5,
                         (frame.bottom() + 12.0).min(f.bottom() - 2.0),
@@ -706,10 +709,11 @@ impl App {
                     .and_then(|(c, _)| p.doc().panel(c))
                     .cloned();
                 let panel_w = panel.as_ref().map(|c| c.frame.width).unwrap_or(80.0);
+                let old_kind = b.kind;
                 b.kind = kind;
                 let text = b.text.clone();
                 resize_keep_center(&mut b, &p.images, &text, panel_w);
-                if kind == BalloonKind::Caption || kind == BalloonKind::Sfx {
+                if !kind.has_tail() {
                     b.tail = None;
                 } else if b.tail.is_none() {
                     b.tail = Some(bd_core::Point::new(
@@ -718,6 +722,13 @@ impl App {
                     ));
                 }
                 b.angle = if kind == BalloonKind::Sfx { -8.0 } else { 0.0 };
+                // Couleur des lettres (onomatopée) et couleur du fond (bulle) ne se
+                // transposent pas l'une dans l'autre ; glaciale et monstre ont la leur.
+                if (kind == BalloonKind::Sfx) != (old_kind == BalloonKind::Sfx)
+                    || matches!(kind, BalloonKind::Icy | BalloonKind::Monster)
+                {
+                    b.color = None;
+                }
                 p.editor.seal();
                 self.execute(Command::UpdateBalloon { balloon: b });
             }
@@ -737,6 +748,16 @@ impl App {
                 };
                 if let Some(mut b) = p.doc().balloon(id).cloned() {
                     b.tail = Some(tail);
+                    p.editor.seal();
+                    self.execute(Command::UpdateBalloon { balloon: b });
+                }
+            }
+            Message::BalloonColorChanged(id, color) => {
+                let Some(p) = self.project_mut() else {
+                    return Task::none();
+                };
+                if let Some(mut b) = p.doc().balloon(id).cloned() {
+                    b.color = color;
                     p.editor.seal();
                     self.execute(Command::UpdateBalloon { balloon: b });
                 }

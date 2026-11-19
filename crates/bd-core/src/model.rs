@@ -152,6 +152,38 @@ pub enum BalloonKind {
     Caption,
     /// Onomatopée : lettres dessinées dans l'image, sans bulle (« BLAM ! »).
     Sfx,
+    /// Bulle carrée à coins arrondis, queue droite (style « ligne claire » moderne).
+    Boxed,
+    /// Voix électrique (téléphone, radio, robot, écran) : queue en éclair.
+    Radio,
+    /// Voix faible ou apeurée : contour tremblé, trait fin.
+    Shaky,
+    /// Voix glaciale : fond bleuté, stalactites sous la bulle.
+    Icy,
+    /// Voix de monstre ou possédée : bulle noire dégoulinante, lettres blanches.
+    Monster,
+}
+
+impl BalloonKind {
+    /// Tous les types, dans l'ordre où l'interface les propose.
+    pub const ALL: [BalloonKind; 11] = [
+        BalloonKind::Speech,
+        BalloonKind::Shout,
+        BalloonKind::Thought,
+        BalloonKind::Whisper,
+        BalloonKind::Boxed,
+        BalloonKind::Radio,
+        BalloonKind::Shaky,
+        BalloonKind::Icy,
+        BalloonKind::Monster,
+        BalloonKind::Caption,
+        BalloonKind::Sfx,
+    ];
+
+    /// Vrai si la bulle a une queue vers le personnage.
+    pub fn has_tail(self) -> bool {
+        !matches!(self, BalloonKind::Caption | BalloonKind::Sfx)
+    }
 }
 
 /// Une bulle ou un récitatif. Le texte reste du vrai texte, jamais incrusté dans l'image.
@@ -171,7 +203,8 @@ pub struct Balloon {
     /// Inclinaison en degrés (onomatopées), dans le sens horaire.
     #[serde(default)]
     pub angle: f32,
-    /// Couleur des lettres (onomatopées) ; noir si absente.
+    /// Couleur des lettres pour une onomatopée, couleur du fond pour une bulle ;
+    /// couleur par défaut du type si absente.
     #[serde(default)]
     pub color: Option<[u8; 3]>,
 }

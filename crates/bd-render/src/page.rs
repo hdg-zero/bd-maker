@@ -198,21 +198,26 @@ fn draw_balloon(pm: &mut Pixmap, b: &Balloon, lettering: &Lettering, ts: Transfo
         anti_alias: true,
         ..Paint::default()
     };
-    fill.set_color(if b.kind == BalloonKind::Caption {
-        caption()
-    } else {
-        Color::WHITE
+    fill.set_color(match (b.color, b.kind) {
+        (Some([r, g, bl]), _) => Color::from_rgba8(r, g, bl, 255),
+        (None, BalloonKind::Caption) => caption(),
+        (None, BalloonKind::Icy) => Color::from_rgba8(226, 242, 252, 255),
+        (None, BalloonKind::Monster) => Color::from_rgba8(24, 18, 26, 255),
+        (None, _) => Color::WHITE,
     });
     let mut ink = Paint {
         anti_alias: true,
         ..Paint::default()
     };
-    ink.set_color(ink_color());
+    ink.set_color(match b.kind {
+        BalloonKind::Icy => Color::from_rgba8(40, 92, 140, 255),
+        _ => ink_color(),
+    });
     let mut stroke = Stroke {
-        width: if b.kind == BalloonKind::Shout {
-            0.45
-        } else {
-            0.35
+        width: match b.kind {
+            BalloonKind::Shout | BalloonKind::Monster => 0.45,
+            BalloonKind::Shaky => 0.25,
+            _ => 0.35,
         },
         line_join: tiny_skia::LineJoin::Round,
         ..Stroke::default()
@@ -235,7 +240,17 @@ fn draw_balloon(pm: &mut Pixmap, b: &Balloon, lettering: &Lettering, ts: Transfo
     let centered = b.kind != BalloonKind::Caption;
     let x = if centered { tb.center().x } else { tb.x };
     let y = tb.center().y - block.height_mm / 2.0;
-    draw_text_block(pm, lettering, &block, x, y, centered, ts);
+    // Lettres claires sur fond sombre (bulle de monstre, ou couleur foncée choisie).
+    let dark = match (b.color, b.kind) {
+        (Some([r, g, bl]), _) => (r as u32 * 3 + g as u32 * 6 + bl as u32) < 1100,
+        (None, kind) => kind == BalloonKind::Monster,
+    };
+    let color = match b.kind {
+        _ if dark => Color::from_rgba8(250, 248, 240, 255),
+        BalloonKind::Icy => Color::from_rgba8(24, 58, 96, 255),
+        _ => ink_color(),
+    };
+    draw_text_colored(pm, lettering, &block, x, y, centered, ts, color, None);
 }
 
 /// Onomatopée : grandes lettres colorées cernées de noir, inclinées.

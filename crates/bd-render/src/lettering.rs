@@ -2,7 +2,7 @@
 //!
 //! Convention de la BD franco-belge : texte en capitales, centré dans les bulles,
 //! calé à gauche dans les récitatifs. Dialogues et récitatifs en Patrick Hand (écriture
-//! de lettreur), cris en Bangers. Les deux polices sont sous licence SIL OFL 1.1.
+//! de lettreur), cris et voix de monstre en Bangers. Les deux polices sont sous licence SIL OFL 1.1.
 
 use ab_glyph::{Font, FontRef, GlyphId};
 use bd_core::BalloonKind;
@@ -16,6 +16,8 @@ pub fn default_size_mm(kind: BalloonKind) -> f32 {
         BalloonKind::Shout => 4.4,
         BalloonKind::Sfx => 9.0,
         BalloonKind::Caption => 3.5,
+        BalloonKind::Monster => 4.3,
+        BalloonKind::Shaky => 3.4,
         _ => 3.7,
     }
 }
@@ -59,7 +61,10 @@ impl Lettering {
     }
 
     pub(crate) fn font(&self, kind: BalloonKind) -> &FontRef<'static> {
-        if matches!(kind, BalloonKind::Shout | BalloonKind::Sfx) {
+        if matches!(
+            kind,
+            BalloonKind::Shout | BalloonKind::Sfx | BalloonKind::Monster
+        ) {
             &self.shout
         } else {
             &self.dialogue
@@ -68,7 +73,10 @@ impl Lettering {
 
     /// Graisse simulée (épaisseur du trait ajouté autour des lettres, en em).
     pub(crate) fn embolden(&self, kind: BalloonKind) -> f32 {
-        if matches!(kind, BalloonKind::Shout | BalloonKind::Sfx) {
+        if matches!(
+            kind,
+            BalloonKind::Shout | BalloonKind::Sfx | BalloonKind::Monster
+        ) {
             0.0
         } else {
             0.045
@@ -76,7 +84,10 @@ impl Lettering {
     }
 
     pub(crate) fn line_factor(kind: BalloonKind) -> f32 {
-        if matches!(kind, BalloonKind::Shout | BalloonKind::Sfx) {
+        if matches!(
+            kind,
+            BalloonKind::Shout | BalloonKind::Sfx | BalloonKind::Monster
+        ) {
             1.0
         } else {
             1.08
