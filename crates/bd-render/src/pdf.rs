@@ -1,12 +1,16 @@
 //! Écriture d'un PDF minimal : une image JPEG pleine page par planche.
 
+use std::fmt::Write as _;
 use std::io::Write;
 use tiny_skia::Pixmap;
 
 /// Une page à exporter : son rendu et sa taille physique en mm.
 pub struct PdfPage<'a> {
+    /// Rendu de la page.
     pub pixmap: &'a Pixmap,
+    /// Largeur physique, en mm.
     pub width_mm: f32,
+    /// Hauteur physique, en mm.
     pub height_mm: f32,
 }
 
@@ -49,11 +53,14 @@ pub fn write_pdf(pages: &[PdfPage<'_>], title: &str) -> Vec<u8> {
         &mut offsets,
         format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).as_bytes(),
     );
-    let escaped: String = title
-        .encode_utf16()
-        .flat_map(|u| u.to_be_bytes())
-        .map(|b| format!("{b:02X}"))
-        .collect();
+    let escaped =
+        title
+            .encode_utf16()
+            .flat_map(u16::to_be_bytes)
+            .fold(String::new(), |mut acc, b| {
+                let _ = write!(acc, "{b:02X}");
+                acc
+            });
     obj(
         &mut out,
         &mut offsets,

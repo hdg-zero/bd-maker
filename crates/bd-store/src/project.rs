@@ -43,6 +43,7 @@ CREATE TABLE images (
 /// Ce que l'ouverture d'un projet a trouvé.
 #[derive(Debug)]
 pub struct Opened {
+    /// Le document reconstruit.
     pub document: Document,
     /// Vrai si la session précédente ne s'était pas fermée proprement (plantage,
     /// coupure) : le travail a été reconstruit depuis le journal.
@@ -54,6 +55,7 @@ pub struct Opened {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Nature d'un instantané.
 pub enum VersionKind {
     /// Instantané automatique (sauvegarde auto).
     Auto,
@@ -64,8 +66,11 @@ pub enum VersionKind {
 /// Une entrée de l'historique des versions.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VersionInfo {
+    /// Identifiant, à passer à la restauration.
     pub id: i64,
+    /// Automatique ou nommée.
     pub kind: VersionKind,
+    /// Libellé affiché.
     pub label: String,
     /// Date de création, en millisecondes depuis l'époque Unix.
     pub at_ms: i64,
@@ -105,15 +110,14 @@ impl std::fmt::Debug for ProjectFile {
         f.debug_struct("ProjectFile")
             .field("path", &self.path)
             .field("pending", &self.pending)
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 fn encode(doc: &Document) -> Result<Vec<u8>, StoreError> {
@@ -138,6 +142,11 @@ fn configure(conn: &Connection) -> Result<(), StoreError> {
 
 impl ProjectFile {
     /// Crée un nouveau fichier projet contenant `doc`. Refuse d'écraser un fichier existant.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::AlreadyExists`] si le chemin est pris, [`StoreError::Sql`] ou
+    /// [`StoreError::Io`] si la création échoue.
     pub fn create(path: impl AsRef<Path>, doc: &Document) -> Result<Self, StoreError> {
         let path = path.as_ref().to_path_buf();
         validate_document(doc)?;
@@ -182,6 +191,12 @@ impl ProjectFile {
     }
 
     /// Ouvre un projet existant et reconstruit son document.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::AlreadyOpen`] si le fichier est verrouillé, [`StoreError::NotAProject`]
+    /// si ce n'est pas un projet, [`StoreError::TooNew`] si son format est trop récent,
+    /// [`StoreError::Corrupt`] ou [`StoreError::Core`] si son contenu est incohérent.
     pub fn open(path: impl AsRef<Path>) -> Result<(Self, Opened), StoreError> {
         let path = path.as_ref().to_path_buf();
         if !path.is_file() {
@@ -270,16 +285,22 @@ impl ProjectFile {
         ))
     }
 
+    /// Chemin du fichier projet.
     pub fn path(&self) -> &Path {
         &self.path
     }
 
+    /// Change la politique des instantanés automatiques.
     pub fn set_policy(&mut self, policy: AutosavePolicy) {
         self.policy = policy;
     }
 
     /// Ajoute au journal une commande qui vient d'être appliquée au document.
     /// L'écriture est immédiate : elle survit à un plantage de l'application.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Sql`] si l'écriture échoue (disque plein, fichier en lecture seule…).
     pub fn record(&mut self, command: &Command) -> Result<(), StoreError> {
         self.conn.execute(
             "INSERT INTO journal (at_ms, command) VALUES (?1, ?2)",
@@ -296,6 +317,10 @@ impl ProjectFile {
     }
 
     /// Écrit un instantané automatique si la politique le demande. Renvoie vrai si c'est fait.
+    ///
+    /// # Errors
+    ///
+    /// Celles de [`ProjectFile::checkpoint`].
     pub fn autosave(&mut self, doc: &Document) -> Result<bool, StoreError> {
         let due = match self.dirty_since {
             Some(since) => {
@@ -310,6 +335,10 @@ impl ProjectFile {
     }
 
     /// Écrit un instantané automatique du document et purge ce qui n'est plus utile.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Sql`] ou [`StoreError::Json`] si l'instantané ne peut être écrit.
     pub fn checkpoint(&mut self, doc: &Document) -> Result<(), StoreError> {
         self.write_snapshot(doc, "auto", "")?;
         self.prune()?;
@@ -356,11 +385,19 @@ impl ProjectFile {
     }
 
     /// Enregistre une version nommée (« Avant de changer la fin »…).
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Sql`] ou [`StoreError::Json`] si l'instantané ne peut être écrit.
     pub fn save_version(&mut self, doc: &Document, label: &str) -> Result<i64, StoreError> {
         self.write_snapshot(doc, "version", label.trim())
     }
 
     /// Historique des versions, du plus récent au plus ancien.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Sql`] si la lecture échoue.
     pub fn versions(&self) -> Result<Vec<VersionInfo>, StoreError> {
         let mut stmt = self
             .conn
@@ -381,6 +418,11 @@ impl ProjectFile {
     }
 
     /// Charge le document tel qu'il était dans une version donnée.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::VersionNotFound`] si l'identifiant est inconnu, [`StoreError::Corrupt`]
+    /// si l'instantané est illisible.
     pub fn load_version(&self, id: i64) -> Result<Document, StoreError> {
         let blob: Vec<u8> = self
             .conn
@@ -394,6 +436,11 @@ impl ProjectFile {
 
     /// Range une image dans le projet et renvoie son empreinte. Une image déjà présente
     /// n'est pas dupliquée.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::UnsupportedImage`] si ce n'est ni du PNG, ni du JPEG, ni du WebP ;
+    /// [`StoreError::Sql`] si l'écriture échoue.
     pub fn put_image(&mut self, bytes: &[u8]) -> Result<ImageHash, StoreError> {
         let media_type = images::sniff_media_type(bytes).ok_or(StoreError::UnsupportedImage)?;
         let hash = images::hash(bytes);
@@ -404,6 +451,11 @@ impl ProjectFile {
         Ok(hash)
     }
 
+    /// Contenu brut d'une image, ou `None` si l'empreinte est inconnue.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Sql`] si la lecture échoue.
     pub fn image(&self, hash: &ImageHash) -> Result<Option<Vec<u8>>, StoreError> {
         Ok(self
             .conn
@@ -413,6 +465,11 @@ impl ProjectFile {
             .optional()?)
     }
 
+    /// Toutes les images rangées dans le projet, triées par empreinte.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Sql`] si la lecture échoue.
     pub fn images(&self) -> Result<Vec<ImageInfo>, StoreError> {
         let mut stmt = self
             .conn
@@ -429,6 +486,10 @@ impl ProjectFile {
 
     /// Supprime les images qui ne servent plus ni au document courant, ni à aucune
     /// version conservée. Renvoie le nombre d'images supprimées.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Sql`] si la lecture ou la suppression échoue.
     pub fn collect_garbage(&mut self, current: &Document) -> Result<usize, StoreError> {
         let mut used: std::collections::HashSet<ImageHash> =
             current.referenced_images().into_iter().collect();
@@ -452,6 +513,10 @@ impl ProjectFile {
 
     /// Ferme proprement : instantané final, fichier compacté en un seul fichier
     /// (sans fichiers `-wal` à côté), session marquée comme fermée.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Sql`] ou [`StoreError::Json`] si l'instantané final ou le compactage échoue.
     pub fn close(mut self, doc: &Document) -> Result<(), StoreError> {
         if self.is_dirty() {
             self.checkpoint(doc)?;

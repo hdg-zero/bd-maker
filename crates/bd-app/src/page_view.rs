@@ -157,7 +157,7 @@ fn shape_path(segs: &[Seg], fit: &Fit) -> Path {
                 Seg::LineTo(a) => p.line_to(fit.point(a)),
                 Seg::QuadTo(c, a) => p.quadratic_curve_to(fit.point(c), fit.point(a)),
                 Seg::CubicTo(c1, c2, a) => {
-                    p.bezier_curve_to(fit.point(c1), fit.point(c2), fit.point(a))
+                    p.bezier_curve_to(fit.point(c1), fit.point(c2), fit.point(a));
                 }
                 Seg::Close => p.close(),
             }

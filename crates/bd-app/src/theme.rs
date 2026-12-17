@@ -21,7 +21,7 @@ pub const FONT_BOLD: Font = Font {
 
 /// Jetons de couleur.
 pub mod tokens {
-    use super::*;
+    use super::{Color, color};
 
     pub const BG: Color = color!(0x15161a);
     pub const SURFACE: Color = color!(0x1d1f24);
@@ -63,7 +63,7 @@ pub mod size {
 pub const RADIUS: f32 = 8.0;
 
 pub fn theme() -> Theme {
-    use tokens::*;
+    use tokens::{ACCENT, BG, DANGER, SUCCESS, TEXT};
     Theme::custom(
         "BD Maker sombre",
         iced::theme::Palette {

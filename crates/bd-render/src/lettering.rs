@@ -38,11 +38,17 @@ pub(crate) struct PlacedGlyph {
 /// Un bloc de texte mis en lignes, en mm.
 #[derive(Debug, Clone)]
 pub struct TextBlock {
+    /// Lignes après césure, dans l'ordre.
     pub lines: Vec<String>,
+    /// Corps du texte, en mm.
     pub size_mm: f32,
+    /// Interligne, en mm.
     pub line_height_mm: f32,
+    /// Largeur de la ligne la plus longue, en mm.
     pub width_mm: f32,
+    /// Hauteur totale du bloc, en mm.
     pub height_mm: f32,
+    /// Type de bulle, qui décide de la police.
     pub kind: BalloonKind,
 }
 
@@ -53,6 +59,12 @@ impl Default for Lettering {
 }
 
 impl Lettering {
+    /// Charge les polices embarquées (Patrick Hand pour les dialogues, Bangers pour les cris).
+    ///
+    /// # Panics
+    ///
+    /// Jamais en pratique : les polices sont incluses à la compilation et vérifiées par les
+    /// tests.
     pub fn new() -> Self {
         Self {
             dialogue: FontRef::try_from_slice(PATRICK_HAND).expect("police Patrick Hand valide"),
@@ -72,7 +84,7 @@ impl Lettering {
     }
 
     /// Graisse simulée (épaisseur du trait ajouté autour des lettres, en em).
-    pub(crate) fn embolden(&self, kind: BalloonKind) -> f32 {
+    pub(crate) fn embolden(kind: BalloonKind) -> f32 {
         if matches!(
             kind,
             BalloonKind::Shout | BalloonKind::Sfx | BalloonKind::Monster
@@ -101,7 +113,7 @@ impl Lettering {
             .iter()
             .map(|g| g.advance)
             .sum();
-        w + size_mm * self.embolden(kind)
+        w + size_mm * Self::embolden(kind)
     }
 
     /// Glyphes d'une ligne, avec leur avance (crénage compris) en mm.
@@ -144,7 +156,7 @@ impl Lettering {
                     cur = trial;
                 } else {
                     lines.push(std::mem::take(&mut cur));
-                    cur = word.to_owned();
+                    word.clone_into(&mut cur);
                 }
             }
             lines.push(cur);

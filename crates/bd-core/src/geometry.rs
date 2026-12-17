@@ -5,15 +5,19 @@ use serde::{Deserialize, Serialize};
 /// Un point, en millimètres.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Point {
+    /// Abscisse, en mm.
     pub x: f32,
+    /// Ordonnée, en mm, vers le bas.
     pub y: f32,
 }
 
 impl Point {
+    /// Crée un point.
     pub const fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
 
+    /// Vrai si les deux coordonnées sont finies (ni NaN ni infinies).
     pub fn is_finite(&self) -> bool {
         self.x.is_finite() && self.y.is_finite()
     }
@@ -22,13 +26,18 @@ impl Point {
 /// Un rectangle aligné sur les axes, en millimètres.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Rect {
+    /// Bord gauche, en mm.
     pub x: f32,
+    /// Bord haut, en mm.
     pub y: f32,
+    /// Largeur, en mm.
     pub width: f32,
+    /// Hauteur, en mm.
     pub height: f32,
 }
 
 impl Rect {
+    /// Crée un rectangle depuis son coin haut gauche et sa taille.
     pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             x,
@@ -38,14 +47,17 @@ impl Rect {
         }
     }
 
+    /// Bord droit (`x + width`).
     pub fn right(&self) -> f32 {
         self.x + self.width
     }
 
+    /// Bord bas (`y + height`).
     pub fn bottom(&self) -> f32 {
         self.y + self.height
     }
 
+    /// Centre du rectangle.
     pub fn center(&self) -> Point {
         Point::new(self.x + self.width / 2.0, self.y + self.height / 2.0)
     }
@@ -59,6 +71,7 @@ impl Rect {
             && self.height > 0.0
     }
 
+    /// Vrai si le point est dans le rectangle, bords compris.
     pub fn contains(&self, p: Point) -> bool {
         p.x >= self.x && p.x <= self.right() && p.y >= self.y && p.y <= self.bottom()
     }
@@ -104,7 +117,9 @@ impl Rect {
 /// Format de page d'un projet.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PageFormat {
+    /// Largeur de la page, en mm.
     pub width_mm: f32,
+    /// Hauteur de la page, en mm.
     pub height_mm: f32,
     /// Marge intérieure (zone de sécurité) en mm.
     pub margin_mm: f32,
@@ -135,6 +150,7 @@ impl PageFormat {
         gutter_mm: 4.0,
     };
 
+    /// La page entière, marges comprises.
     pub fn page_rect(&self) -> Rect {
         Rect::new(0.0, 0.0, self.width_mm, self.height_mm)
     }

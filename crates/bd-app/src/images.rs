@@ -42,16 +42,15 @@ impl ImageCache {
             if decoded.contains_key(&info.hash) {
                 continue;
             }
-            match file
+            if let Some(img) = file
                 .image(&info.hash)
                 .ok()
                 .flatten()
                 .and_then(|bytes| image::load_from_memory(&bytes).ok())
             {
-                Some(img) => {
-                    decoded.insert(info.hash, Arc::new(img.to_rgba8()));
-                }
-                None => tracing::warn!("image illisible : {:?}", info.hash),
+                decoded.insert(info.hash, Arc::new(img.to_rgba8()));
+            } else {
+                tracing::warn!("image illisible : {:?}", info.hash);
             }
         }
     }

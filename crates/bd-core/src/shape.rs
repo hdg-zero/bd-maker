@@ -21,10 +21,15 @@ use std::f32::consts::{FRAC_1_SQRT_2, PI, TAU};
 /// Un segment de contour.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Seg {
+    /// Début d'un sous-contour.
     MoveTo(Point),
+    /// Segment droit jusqu'au point.
     LineTo(Point),
+    /// Courbe de Bézier quadratique (point de contrôle, arrivée).
     QuadTo(Point, Point),
+    /// Courbe de Bézier cubique (deux points de contrôle, arrivée).
     CubicTo(Point, Point, Point),
+    /// Ferme le sous-contour courant.
     Close,
 }
 
@@ -65,7 +70,7 @@ fn seed(b: &Balloon) -> u32 {
     let bytes = b.id.0.as_bytes();
     let mut h: u32 = 2166136261;
     for &x in bytes {
-        h = (h ^ x as u32).wrapping_mul(16777619);
+        h = (h ^ u32::from(x)).wrapping_mul(16777619);
     }
     h
 }
@@ -122,7 +127,7 @@ impl Ellipse {
     }
 
     fn mean_radius(&self) -> f32 {
-        (self.a + self.b) / 2.0
+        f32::midpoint(self.a, self.b)
     }
 }
 
@@ -245,7 +250,7 @@ fn speech(b: &Balloon) -> Vec<Seg> {
     let s = seed(b);
     let steps = 96;
     let tip = b.tail.filter(|t| outside(b, *t));
-    let theta = tip.map(|t| e.param_toward(t)).unwrap_or(0.0);
+    let theta = tip.map_or(0.0, |t| e.param_toward(t));
     // Base de la queue, en angle.
     let base = (e.a.min(e.b) * 0.5).clamp(2.4, 5.0);
     let delta = if tip.is_some() {
@@ -498,8 +503,9 @@ mod tests {
     fn points(segs: &[Seg]) -> Vec<Point> {
         segs.iter()
             .filter_map(|s| match *s {
-                Seg::MoveTo(p) | Seg::LineTo(p) => Some(p),
-                Seg::QuadTo(_, p) | Seg::CubicTo(_, _, p) => Some(p),
+                Seg::MoveTo(p) | Seg::LineTo(p) | Seg::QuadTo(_, p) | Seg::CubicTo(_, _, p) => {
+                    Some(p)
+                }
                 Seg::Close => None,
             })
             .collect()

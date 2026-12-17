@@ -11,7 +11,7 @@ use bd_store::{Opened, ProjectFile, StoreError};
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{operation, text_editor};
 use iced::{Subscription, Task, event, window};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub const PALETTE_INPUT: &str = "palette-input";
@@ -180,7 +180,7 @@ impl Project {
     fn sync(&mut self) {
         let doc = self.editor.document();
         if doc.page(self.page).is_none() {
-            self.page = doc.pages().next().map(|p| p.id).unwrap_or(self.page);
+            self.page = doc.pages().next().map_or(self.page, |p| p.id);
         }
         if let Some(panel) = self.panel
             && doc.locate_panel(panel).map(|(p, _)| p) != Some(self.page)
@@ -383,6 +383,10 @@ impl App {
         }
     }
 
+    #[expect(
+        clippy::unused_self,
+        reason = "signature imposée par iced::application"
+    )]
     pub fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             event::listen_with(shortcut_from_event),
@@ -435,8 +439,8 @@ impl App {
         }
     }
 
-    fn open_project(&mut self, path: PathBuf) -> Task<Message> {
-        match ProjectFile::open(&path) {
+    fn open_project(&mut self, path: &Path) -> Task<Message> {
+        match ProjectFile::open(path) {
             Ok((file, opened)) => {
                 let Opened {
                     document,
@@ -462,7 +466,7 @@ impl App {
                 if let Screen::Welcome(w) = &mut self.screen
                     && matches!(err, StoreError::Io(_))
                 {
-                    w.recent.forget(&path);
+                    w.recent.forget(path);
                     w.recent.save();
                 }
                 self.error(format!(
@@ -492,7 +496,7 @@ impl App {
             balloon: None,
             ai_key: bd_ai::ApiKey::load(),
             key_draft: String::new(),
-            drawing: Default::default(),
+            drawing: std::collections::HashSet::new(),
             synopsis: text_editor::Content::new(),
             page_script: text_editor::Content::new(),
             last_edit: None,
@@ -561,7 +565,9 @@ impl App {
                     Err(err) => self.error(format!("Création impossible : {err}")),
                 }
             }
-            Message::OpenRecent(path) => return self.open_project(path),
+            Message::OpenRecent(path) | Message::OpenPicked(Some(path)) => {
+                return self.open_project(&path);
+            }
             Message::ForgetRecent(path) => {
                 if let Screen::Welcome(w) = &mut self.screen {
                     w.recent.forget(&path);
@@ -582,8 +588,6 @@ impl App {
                     Message::OpenPicked,
                 );
             }
-            Message::OpenPicked(Some(path)) => return self.open_project(path),
-            Message::OpenPicked(None) => {}
 
             // --- Navigation ----------------------------------------------------
             Message::SwitchSpace(space) => {
@@ -690,8 +694,7 @@ impl App {
                     .doc()
                     .locate_balloon(id)
                     .and_then(|(panel, _)| p.doc().panel(panel))
-                    .map(|c| c.frame.width)
-                    .unwrap_or(80.0);
+                    .map_or(80.0, |c| c.frame.width);
                 resize_keep_center(&mut b, &p.images, &text, panel_w);
                 b.text = text;
                 self.execute(Command::UpdateBalloon { balloon: b });
@@ -708,7 +711,7 @@ impl App {
                     .locate_balloon(id)
                     .and_then(|(c, _)| p.doc().panel(c))
                     .cloned();
-                let panel_w = panel.as_ref().map(|c| c.frame.width).unwrap_or(80.0);
+                let panel_w = panel.as_ref().map_or(80.0, |c| c.frame.width);
                 let old_kind = b.kind;
                 b.kind = kind;
                 let text = b.text.clone();
@@ -1109,15 +1112,11 @@ impl App {
                 let Some(p) = self.project_mut() else {
                     return Task::none();
                 };
-                let n = p
-                    .file
-                    .versions()
-                    .map(|v| {
-                        v.iter()
-                            .filter(|v| v.kind == bd_store::VersionKind::Named)
-                            .count()
-                    })
-                    .unwrap_or(0);
+                let n = p.file.versions().map_or(0, |v| {
+                    v.iter()
+                        .filter(|v| v.kind == bd_store::VersionKind::Named)
+                        .count()
+                });
                 let label = format!("Version {}", n + 1);
                 match p.file.save_version(p.editor.document(), &label) {
                     Ok(_) => self.info(format!("« {label} » ajoutée à l'historique des versions.")),
@@ -1146,12 +1145,11 @@ impl App {
                     Err(err) => self.error(format!("Export impossible : {err}")),
                 }
             }
-            Message::ExportFolderPicked(None) => {}
             Message::ExportPdf => {
-                let name = self
-                    .project_mut()
-                    .map(|p| format!("{}.pdf", p.doc().meta.title))
-                    .unwrap_or_else(|| "album.pdf".into());
+                let name = self.project_mut().map_or_else(
+                    || "album.pdf".into(),
+                    |p| format!("{}.pdf", p.doc().meta.title),
+                );
                 return Task::perform(
                     async move {
                         rfd::AsyncFileDialog::new()
@@ -1175,7 +1173,9 @@ impl App {
                     Err(err) => self.error(format!("Export PDF impossible : {err}")),
                 }
             }
-            Message::ExportPdfPicked(None) => {}
+            Message::OpenPicked(None)
+            | Message::ExportFolderPicked(None)
+            | Message::ExportPdfPicked(None) => {}
             Message::CloseProject => {
                 if let Err(err) = self.close_project() {
                     self.error(format!("Fermeture incomplète : {err}"));

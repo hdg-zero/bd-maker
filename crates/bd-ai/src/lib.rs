@@ -18,14 +18,24 @@ pub const DEFAULT_MODEL: &str = "recraft/recraft-v4.1-flash-v2:free";
 const ENDPOINT: &str = "https://openrouter.ai/api/v1/chat/completions";
 
 #[derive(Debug, thiserror::Error)]
+/// Erreurs de génération d'image. Les messages s'affichent tels quels dans l'inspecteur.
 pub enum AiError {
     #[error("aucune clé OpenRouter : saisissez-la dans l'inspecteur de la case")]
+    /// Aucune clé OpenRouter configurée.
     NoKey,
     #[error("OpenRouter a refusé la demande ({status}) : {message}")]
-    Http { status: u16, message: String },
+    /// OpenRouter a répondu par un statut d'erreur HTTP.
+    Http {
+        /// Statut HTTP.
+        status: u16,
+        /// Message d'erreur renvoyé par OpenRouter.
+        message: String,
+    },
     #[error("connexion à OpenRouter impossible : {0}")]
+    /// Échec réseau (DNS, TLS, délai dépassé…).
     Network(String),
     #[error("réponse inattendue d'OpenRouter : {0}")]
+    /// Réponse reçue mais sans image exploitable.
     Response(String),
 }
 
@@ -47,8 +57,7 @@ pub fn nearest_aspect(w: f32, h: f32) -> &'static str {
     RATIOS
         .iter()
         .min_by(|a, b| (a.1.ln() - r).abs().total_cmp(&(b.1.ln() - r).abs()))
-        .map(|(n, _)| *n)
-        .unwrap_or("1:1")
+        .map_or("1:1", |(n, _)| *n)
 }
 
 /// Compose la demande d'image d'une case.
@@ -94,6 +103,10 @@ pub fn request_body(model: &str, prompt: &str, aspect: &str) -> serde_json::Valu
 
 /// Extrait l'image d'une réponse OpenRouter (`choices[0].message.images[].image_url.url`,
 /// en `data:` base64).
+///
+/// # Errors
+///
+/// [`AiError::Response`] si la réponse ne contient aucune image décodable.
 pub fn parse_response(body: &serde_json::Value) -> Result<Vec<u8>, AiError> {
     let images = body
         .pointer("/choices/0/message/images")
@@ -105,7 +118,7 @@ pub fn parse_response(body: &serde_json::Value) -> Result<Vec<u8>, AiError> {
             .or_else(|| img.get("url"))
             .and_then(|v| v.as_str());
         if let Some(data) = url.and_then(|u| u.strip_prefix("data:")) {
-            let b64 = data.split_once(',').map(|(_, b)| b).unwrap_or(data);
+            let b64 = data.split_once(',').map_or(data, |(_, b)| b);
             return base64::engine::general_purpose::STANDARD
                 .decode(b64.trim())
                 .map_err(|e| AiError::Response(e.to_string()));
@@ -142,6 +155,12 @@ fn download(url: &str) -> Result<Vec<u8>, AiError> {
 }
 
 /// Dessine une image (appel bloquant : à lancer hors du fil de l'interface).
+///
+/// # Errors
+///
+/// [`AiError::NoKey`] sans clé, [`AiError::Network`] si l'appel échoue,
+/// [`AiError::Http`] si OpenRouter refuse la demande, [`AiError::Response`] si la
+/// réponse ne contient pas d'image.
 pub fn generate_image(
     key: &str,
     model: &str,
@@ -192,6 +211,7 @@ impl ApiKey {
             .map(|d| d.config_dir().join("openrouter.key"))
     }
 
+    /// Lit la clé : variable d'environnement d'abord, fichier ensuite. `None` si absente ou vide.
     pub fn load() -> Option<String> {
         if let Ok(k) = std::env::var("OPENROUTER_API_KEY")
             && !k.trim().is_empty()
@@ -203,6 +223,11 @@ impl ApiKey {
         (!k.is_empty()).then(|| k.to_owned())
     }
 
+    /// Enregistre la clé dans le fichier de configuration, en mode `0600` sous Unix.
+    ///
+    /// # Errors
+    ///
+    /// Erreur d'entrée/sortie si le dossier de configuration est introuvable ou non inscriptible.
     pub fn save(key: &str) -> std::io::Result<()> {
         let path = Self::path()
             .ok_or_else(|| std::io::Error::other("dossier de configuration introuvable"))?;

@@ -3,8 +3,11 @@ use bd_core::ImageHash;
 /// Description d'une image stockée.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageInfo {
+    /// Empreinte BLAKE3 du contenu.
     pub hash: ImageHash,
+    /// Type MIME (`image/png`, `image/jpeg` ou `image/webp`).
     pub media_type: String,
+    /// Taille, en octets.
     pub size: u64,
 }
 

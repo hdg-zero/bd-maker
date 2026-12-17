@@ -33,6 +33,7 @@ pub struct RenderOptions {
 
 /// Fournit les illustrations décodées par empreinte.
 pub trait ImageSource {
+    /// L'image décodée, ou `None` si elle est introuvable (la case est alors dessinée vide).
     fn image(&self, hash: &ImageHash) -> Option<Arc<RgbaImage>>;
 }
 
@@ -43,6 +44,11 @@ impl<F: Fn(&ImageHash) -> Option<Arc<RgbaImage>>> ImageSource for F {
 }
 
 /// Dessine une planche.
+///
+/// # Panics
+///
+/// Si la page rendue dépasse la taille maximale d'un `Pixmap` (environ 2^31 octets), ce qui
+/// suppose une résolution absurde (`px_per_mm` de plusieurs centaines).
 pub fn render_page(
     doc: &Document,
     page: &Page,
@@ -68,13 +74,12 @@ pub fn render_page(
             .image
             .as_ref()
             .and_then(|layer| images.image(&layer.image).map(|img| (layer, img)));
-        match picture {
-            Some((layer, img)) => draw_cover(&mut pm, &img, r, layer.offset, layer.scale, k),
-            None => {
-                let mut paint = Paint::default();
-                paint.set_color_rgba8(236, 237, 241, 255);
-                pm.fill_rect(rect, &paint, ts, None);
-            }
+        if let Some((layer, img)) = picture {
+            draw_cover(&mut pm, &img, r, layer.offset, layer.scale, k);
+        } else {
+            let mut paint = Paint::default();
+            paint.set_color_rgba8(236, 237, 241, 255);
+            pm.fill_rect(rect, &paint, ts, None);
         }
     }
 
@@ -162,10 +167,10 @@ fn to_pixmap(img: &RgbaImage) -> Option<Pixmap> {
     let mut data = img.as_raw().clone();
     // tiny-skia attend des couleurs prémultipliées.
     for px in data.chunks_exact_mut(4) {
-        let a = px[3] as u16;
+        let a = u16::from(px[3]);
         if a < 255 {
             for c in &mut px[..3] {
-                *c = ((*c as u16 * a + 127) / 255) as u8;
+                *c = ((u16::from(*c) * a + 127) / 255) as u8;
             }
         }
     }
@@ -242,7 +247,7 @@ fn draw_balloon(pm: &mut Pixmap, b: &Balloon, lettering: &Lettering, ts: Transfo
     let y = tb.center().y - block.height_mm / 2.0;
     // Lettres claires sur fond sombre (bulle de monstre, ou couleur foncée choisie).
     let dark = match (b.color, b.kind) {
-        (Some([r, g, bl]), _) => (r as u32 * 3 + g as u32 * 6 + bl as u32) < 1100,
+        (Some([r, g, bl]), _) => (u32::from(r) * 3 + u32::from(g) * 6 + u32::from(bl)) < 1100,
         (None, kind) => kind == BalloonKind::Monster,
     };
     let color = match b.kind {
@@ -312,15 +317,14 @@ fn draw_text_colored(
     // Ligne de base : centre la hauteur des capitales dans l'interligne.
     let cap = font
         .outline(font.glyph_id('H'))
-        .map(|o| o.bounds.max.y)
-        .unwrap_or(upem * 0.7)
+        .map_or(upem * 0.7, |o| o.bounds.max.y)
         * scale;
     let mut paint = Paint {
         anti_alias: true,
         ..Paint::default()
     };
     paint.set_color(color);
-    let bold = lettering.embolden(block.kind) * block.size_mm;
+    let bold = Lettering::embolden(block.kind) * block.size_mm;
     let stroke = Stroke {
         width: bold,
         line_join: tiny_skia::LineJoin::Round,
@@ -330,7 +334,8 @@ fn draw_text_colored(
         let lw = lettering.line_width(block.kind, line, block.size_mm);
         let mut pen = if centered { x - lw / 2.0 } else { x };
         pen += bold / 2.0;
-        let baseline = y + block.line_height_mm * i as f32 + (block.line_height_mm + cap) / 2.0;
+        let baseline =
+            y + block.line_height_mm * i as f32 + f32::midpoint(block.line_height_mm, cap);
         let mut pb = PathBuilder::new();
         for g in lettering.glyphs(block.kind, line, block.size_mm) {
             if let Some(outline) = font.outline(g.id) {
@@ -399,6 +404,10 @@ fn draw_text_colored(
 }
 
 /// Couverture : bandeau de titre et première illustration du projet en pleine page.
+///
+/// # Panics
+///
+/// Dans les mêmes conditions que [`render_page`].
 pub fn render_cover(
     doc: &Document,
     images: &dyn ImageSource,

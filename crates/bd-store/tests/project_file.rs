@@ -1,3 +1,5 @@
+//! Tests d'intégration du fichier projet `.bdm` : création, réouverture, récupération, verrou.
+
 use bd_core::*;
 use bd_store::*;
 use std::path::Path;
