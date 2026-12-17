@@ -197,9 +197,13 @@ fn place_balloons(
                 let [ax, ay] = at.unwrap_or([0.5, 0.15]);
                 let cx = f.x + ax * f.width;
                 let cy = f.y + ay * f.height;
+                let min_x = f.x + margin;
+                let max_x = (f.right() - margin - w).max(min_x);
+                let min_y = f.y + margin;
+                let max_y = (f.bottom() - margin - h).max(min_y);
                 (
-                    (cx - w / 2.0).clamp(f.x + margin, f.right() - margin - w),
-                    (cy - h / 2.0).clamp(f.y + margin, f.bottom() - margin - h),
+                    (cx - w / 2.0).clamp(min_x, max_x),
+                    (cy - h / 2.0).clamp(min_y, max_y),
                 )
             }
         };
