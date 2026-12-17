@@ -1,3 +1,5 @@
+//! Tests d'intégration de l'édition : commandes, annuler/rétablir, relecture du journal.
+
 use bd_core::*;
 use proptest::prelude::*;
 

@@ -131,8 +131,7 @@ fn nearest_aspect(w: f32, h: f32) -> &'static str {
     RATIOS
         .iter()
         .min_by(|a, b| (a.1.ln() - r).abs().total_cmp(&(b.1.ln() - r).abs()))
-        .map(|(n, _)| *n)
-        .unwrap_or("1:1")
+        .map_or("1:1", |(n, _)| *n)
 }
 
 /// Place les bulles d'une case : taille d'après le texte, position voulue, puis
@@ -173,8 +172,7 @@ fn place_balloons(
         let (mut w, mut h) = if s.kind == BalloonKind::Sfx {
             let em = s
                 .size
-                .map(|v| if v > 30.0 { v * 210.0 / 1950.0 } else { v })
-                .unwrap_or(9.0);
+                .map_or(9.0, |v| if v > 30.0 { v * 210.0 / 1950.0 } else { v });
             let line = lettering.line_width(BalloonKind::Sfx, &bd_render::prepare(&s.text), em);
             (line + 2.0, em + 2.0)
         } else {
@@ -182,30 +180,27 @@ fn place_balloons(
         };
         w = w.min(f.width - 2.0 * margin);
         h = h.min(f.height - 2.0 * margin);
-        let (x, y) = match (s.kind, corner.as_deref()) {
-            (BalloonKind::Caption, Some(c)) => {
-                // Récitatif calé dans le coin, contre le cadre de la case.
-                let x = if c.ends_with('r') { f.right() - w } else { f.x };
-                let y = if c.starts_with('b') {
-                    f.bottom() - h
-                } else {
-                    f.y
-                };
-                (x, y)
-            }
-            _ => {
-                let [ax, ay] = at.unwrap_or([0.5, 0.15]);
-                let cx = f.x + ax * f.width;
-                let cy = f.y + ay * f.height;
-                let min_x = f.x + margin;
-                let max_x = (f.right() - margin - w).max(min_x);
-                let min_y = f.y + margin;
-                let max_y = (f.bottom() - margin - h).max(min_y);
-                (
-                    (cx - w / 2.0).clamp(min_x, max_x),
-                    (cy - h / 2.0).clamp(min_y, max_y),
-                )
-            }
+        let (x, y) = if let (BalloonKind::Caption, Some(c)) = (s.kind, corner.as_deref()) {
+            // Récitatif calé dans le coin, contre le cadre de la case.
+            let x = if c.ends_with('r') { f.right() - w } else { f.x };
+            let y = if c.starts_with('b') {
+                f.bottom() - h
+            } else {
+                f.y
+            };
+            (x, y)
+        } else {
+            let [ax, ay] = at.unwrap_or([0.5, 0.15]);
+            let cx = f.x + ax * f.width;
+            let cy = f.y + ay * f.height;
+            let min_x = f.x + margin;
+            let max_x = (f.right() - margin - w).max(min_x);
+            let min_y = f.y + margin;
+            let max_y = (f.bottom() - margin - h).max(min_y);
+            (
+                (cx - w / 2.0).clamp(min_x, max_x),
+                (cy - h / 2.0).clamp(min_y, max_y),
+            )
         };
         let mut frame = Rect::new(x, y, w, h);
         // Pas de chevauchement avec les bulles déjà posées : on descend.
@@ -260,9 +255,9 @@ fn build(
 ) -> Result<(Document, Pending), Box<dyn std::error::Error>> {
     let lettering = Lettering::new();
     let mut doc = Document::new(&scn.title, ProjectKind::ShortStory);
-    doc.meta.synopsis = scn.synopsis.clone();
-    doc.meta.style = scn.style.clone();
-    doc.chapters[0].title = scn.title.clone();
+    doc.meta.synopsis.clone_from(&scn.synopsis);
+    doc.meta.style.clone_from(&scn.style);
+    doc.chapters[0].title.clone_from(&scn.title);
     let mut cast = HashMap::new();
     for c in &scn.characters {
         let mut ch = Character::new(&c.name);
@@ -304,9 +299,9 @@ fn build(
             )
             .into());
         }
-        page.script = ps.script.clone();
+        page.script.clone_from(&ps.script);
         for (ci, (panel, spec)) in page.panels.iter_mut().zip(&ps.panels).enumerate() {
-            panel.script = spec.script.clone();
+            panel.script.clone_from(&spec.script);
             panel.characters = spec
                 .characters
                 .iter()

@@ -1,0 +1,3 @@
+# Configuration de Clippy pour tout l'espace de travail.
+# Noms propres admis sans backticks dans la documentation (lint `doc_markdown`).
+doc-valid-idents = ["OpenRouter", "SQLite", "BLAKE3", "WebP", "TrueType", "OpenType", "..", "iced"]

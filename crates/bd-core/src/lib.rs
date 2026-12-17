@@ -5,6 +5,7 @@
 //! l'historique annuler/rétablir. Aucune dépendance à l'interface ni au réseau.
 
 pub mod command;
+/// Erreurs du cœur.
 pub mod error;
 pub mod geometry;
 pub mod history;

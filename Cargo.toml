@@ -40,9 +40,31 @@ tokio = { version = "1", features = ["rt-multi-thread", "time", "fs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_qualifications = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Exceptions assumées au groupe pedantic :
+# - conversions numériques : le rendu manipule des mm (f32) et des pixels (u32/usize)
+#   dans des plages bornées ; chaque conversion explicite serait du bruit ;
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# - géométrie : x, y, w, h, k sont les noms naturels ;
+many_single_char_names = "allow"
+similar_names = "allow"
+# - `#[must_use]` sur chaque accesseur alourdit l'API sans bénéfice réel ici ;
+must_use_candidate = "allow"
+return_self_not_must_use = "allow"
+# - les fonctions `update`/`view` d'iced sont de longs `match` par message, lisibles tels quels.
+too_many_lines = "allow"
+module_name_repetitions = "allow"
+# - couleurs `0xrrggbb` et constantes de hachage connues (FNV) se lisent mieux sans séparateurs.
+unreadable_literal = "allow"
 
 [profile.dev.package."*"]
 opt-level = 2

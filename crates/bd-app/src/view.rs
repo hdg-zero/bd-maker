@@ -213,7 +213,7 @@ fn welcome(w: &Welcome) -> El<'_> {
     let recent_list: El<'_> = if w.recent.items.is_empty() {
         muted("Vos projets apparaîtront ici.").into()
     } else {
-        Column::from_iter(w.recent.items.iter().map(|r| {
+        Column::with_children(w.recent.items.iter().map(|r| {
             row![
                 button(
                     column![
@@ -608,7 +608,7 @@ fn color_swatches<'a>(b: &bd_core::Balloon) -> El<'a> {
         _ => [255, 255, 255],
     };
     let current = b.color;
-    iced::widget::Row::from_iter(palette.iter().map(|&(color, _name)| {
+    iced::widget::Row::with_children(palette.iter().map(|&(color, _name)| {
         let [r, g, bl] = color.unwrap_or(default);
         let chosen = current == color;
         button(Gap::new().width(18).height(18))
@@ -775,8 +775,8 @@ fn inspector(p: &Project) -> El<'_> {
     ) {
         (Space::Write, _) => characters_inspector(p),
         (_, Some((id, panel))) => {
-            let number = doc.locate_panel(id).map(|(_, i)| i + 1).unwrap_or(0);
-            let chips = Column::from_iter(doc.characters.iter().map(|c| {
+            let number = doc.locate_panel(id).map_or(0, |(_, i)| i + 1);
+            let chips = Column::with_children(doc.characters.iter().map(|c| {
                 let on = panel.characters.contains(&c.id);
                 button(label(format!("{} {}", if on { "✓" } else { "+" }, c.name)))
                     .width(Length::Fill)
@@ -924,7 +924,7 @@ fn page_inspector(p: &Project) -> El<'_> {
 
 fn characters_inspector(p: &Project) -> El<'_> {
     let doc = p.doc();
-    let list = Column::from_iter(doc.characters.iter().map(|c| {
+    let list = Column::with_children(doc.characters.iter().map(|c| {
         let id = c.id;
         container(
             column![

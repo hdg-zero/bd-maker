@@ -1,3 +1,5 @@
+//! Tests d'intégration du rendu des planches.
+
 use bd_core::{Balloon, BalloonId, BalloonKind, Document, ImageHash, Point, ProjectKind, Rect};
 use bd_render::{Lettering, RenderOptions, export_pdf, fit_balloon, render_page};
 use std::sync::Arc;

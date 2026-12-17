@@ -1,7 +1,7 @@
 //! Les commandes : seule façon de modifier un [`Document`].
 //!
 //! Chaque commande appliquée renvoie sa commande inverse. C'est la base de
-//! l'annuler/rétablir ([`crate::History`]) et du journal rejouable du fichier projet :
+//! l'annuler/rétablir ([`crate::Editor`]) et du journal rejouable du fichier projet :
 //! rejouer dans l'ordre les commandes enregistrées reconstruit exactement le document.
 
 use crate::error::CoreError;
@@ -17,103 +17,168 @@ pub const MAX_TITLE_LEN: usize = 200;
 /// Longueur maximale d'un texte libre (script, description), en caractères.
 pub const MAX_TEXT_LEN: usize = 200_000;
 
+/// Une modification élémentaire et réversible du [`Document`].
+///
+/// La forme sérialisée (`{"op": "set_title", ...}`) est celle du journal du fichier
+/// `.bdm` : renommer un variant ou un champ casse la relecture des projets existants.
+/// Les positions (`index`) sont des indices d'insertion dans la liste parente ;
+/// `index == len` ajoute en fin de liste.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Command {
+    /// Renomme le projet.
     SetTitle {
+        /// Nouveau titre, non vide, au plus [`MAX_TITLE_LEN`] caractères.
         title: String,
     },
+    /// Remplace le synopsis du projet.
     SetSynopsis {
+        /// Nouveau synopsis, au plus [`MAX_TEXT_LEN`] caractères.
         synopsis: String,
     },
+    /// Remplace la consigne de style graphique transmise à l'IA d'image.
     SetStyle {
+        /// Nouvelle consigne, au plus [`MAX_TEXT_LEN`] caractères.
         style: String,
     },
 
+    /// Insère un chapitre.
     AddChapter {
+        /// Position d'insertion parmi les chapitres.
         index: usize,
+        /// Chapitre à insérer, avec ses planches.
         chapter: Chapter,
     },
+    /// Supprime un chapitre et ses planches ; refusé s'il s'agit du dernier.
     RemoveChapter {
+        /// Chapitre à supprimer.
         id: ChapterId,
     },
+    /// Renomme un chapitre.
     RenameChapter {
+        /// Chapitre visé.
         id: ChapterId,
+        /// Nouveau titre.
         title: String,
     },
 
+    /// Insère une planche dans un chapitre.
     AddPage {
+        /// Chapitre qui reçoit la planche.
         chapter: ChapterId,
+        /// Position d'insertion dans le chapitre.
         index: usize,
+        /// Planche à insérer, avec ses cases.
         page: Page,
     },
+    /// Supprime une planche et ses cases.
     RemovePage {
+        /// Planche à supprimer.
         id: PageId,
     },
+    /// Déplace une planche, éventuellement vers un autre chapitre.
     MovePage {
+        /// Planche à déplacer.
         id: PageId,
+        /// Chapitre de destination.
         chapter: ChapterId,
+        /// Position dans le chapitre de destination, planche retirée.
         index: usize,
     },
+    /// Remplace le script (texte narratif) d'une planche.
     SetPageScript {
+        /// Planche visée.
         id: PageId,
+        /// Nouveau script.
         script: String,
     },
 
+    /// Insère une case dans une planche.
     AddPanel {
+        /// Planche qui reçoit la case.
         page: PageId,
+        /// Position d'insertion (ordre de lecture).
         index: usize,
+        /// Case à insérer, avec ses bulles.
         panel: Panel,
     },
+    /// Supprime une case et ses bulles.
     RemovePanel {
+        /// Case à supprimer.
         id: PanelId,
     },
+    /// Déplace ou redimensionne une case ; le cadre doit rester dans la page.
     SetPanelFrame {
+        /// Case visée.
         id: PanelId,
+        /// Nouveau cadre, en mm depuis le coin haut gauche de la page.
         frame: Rect,
     },
+    /// Remplace la description d'une case (ce que l'IA doit dessiner).
     SetPanelScript {
+        /// Case visée.
         id: PanelId,
+        /// Nouvelle description.
         script: String,
     },
+    /// Remplace la liste des personnages présents dans une case.
     SetPanelCharacters {
+        /// Case visée.
         id: PanelId,
+        /// Personnages présents ; chacun doit exister dans le projet.
         characters: Vec<CharacterId>,
     },
+    /// Pose, remplace ou retire l'illustration d'une case.
     SetPanelImage {
+        /// Case visée.
         id: PanelId,
+        /// Nouvelle illustration, ou `None` pour vider la case.
         image: Option<ImageLayer>,
     },
 
+    /// Insère une bulle dans une case.
     AddBalloon {
+        /// Case qui reçoit la bulle.
         panel: PanelId,
+        /// Position d'insertion (ordre de lecture des bulles).
         index: usize,
+        /// Bulle à insérer.
         balloon: Balloon,
     },
+    /// Supprime une bulle.
     RemoveBalloon {
+        /// Bulle à supprimer.
         id: BalloonId,
     },
     /// Remplace la bulle de même identifiant.
     UpdateBalloon {
+        /// Nouvel état complet de la bulle.
         balloon: Balloon,
     },
 
+    /// Insère un personnage dans la distribution.
     AddCharacter {
+        /// Position d'insertion dans la liste des personnages.
         index: usize,
+        /// Personnage à insérer.
         character: Character,
     },
     /// Échoue si le personnage est encore utilisé ; voir [`Command::remove_character`].
     RemoveCharacter {
+        /// Personnage à supprimer.
         id: CharacterId,
     },
     /// Remplace le personnage de même identifiant.
     UpdateCharacter {
+        /// Nouvel état complet du personnage.
         character: Character,
     },
 
     /// Plusieurs commandes appliquées d'un bloc : tout passe ou rien ne change.
     Batch {
+        /// Libellé affiché dans « Annuler … » / « Rétablir … ».
         label: String,
+        /// Commandes appliquées dans l'ordre.
         commands: Vec<Command>,
     },
 }
@@ -129,7 +194,12 @@ pub struct CoalesceKey {
 impl Command {
     /// Libellé court, en français, pour les menus « Annuler … » / « Rétablir … ».
     pub fn label(&self) -> String {
-        use Command::*;
+        use Command::{
+            AddBalloon, AddChapter, AddCharacter, AddPage, AddPanel, Batch, MovePage,
+            RemoveBalloon, RemoveChapter, RemoveCharacter, RemovePage, RemovePanel, RenameChapter,
+            SetPageScript, SetPanelCharacters, SetPanelFrame, SetPanelImage, SetPanelScript,
+            SetStyle, SetSynopsis, SetTitle, UpdateBalloon, UpdateCharacter,
+        };
         match self {
             SetTitle { .. } => "renommer le projet".into(),
             SetSynopsis { .. } => "modifier le synopsis".into(),
@@ -157,8 +227,14 @@ impl Command {
         }
     }
 
+    /// Clé de fusion : deux commandes successives de même clé forment une seule étape
+    /// d'annulation (frappe au clavier, glisser à la souris). `None` si la commande ne
+    /// se fusionne jamais.
     pub fn coalesce_key(&self) -> Option<CoalesceKey> {
-        use Command::*;
+        use Command::{
+            RenameChapter, SetPageScript, SetPanelFrame, SetPanelScript, SetStyle, SetSynopsis,
+            SetTitle, UpdateBalloon, UpdateCharacter,
+        };
         const NIL: Uuid = Uuid::nil();
         let (field, target) = match self {
             SetTitle { .. } => ("title", NIL),
@@ -177,11 +253,26 @@ impl Command {
 
     /// Applique la commande et renvoie la commande inverse.
     /// En cas d'erreur, le document est laissé inchangé.
+    ///
+    /// # Errors
+    ///
+    /// [`CoreError`] si la cible est introuvable, si une position est hors limites ou si la
+    /// valeur viole un invariant du modèle (titre vide, texte trop long, cadre hors page…).
+    ///
+    /// # Panics
+    ///
+    /// Jamais en pratique : les `expect` internes portent sur des éléments dont l'existence
+    /// vient d'être vérifiée, ou sur l'inverse d'une commande qui vient de réussir.
     pub fn apply(self, doc: &mut Document) -> Result<Command, CoreError> {
-        use Command::*;
+        use Command::{
+            AddBalloon, AddChapter, AddCharacter, AddPage, AddPanel, Batch, MovePage,
+            RemoveBalloon, RemoveChapter, RemoveCharacter, RemovePage, RemovePanel, RenameChapter,
+            SetPageScript, SetPanelCharacters, SetPanelFrame, SetPanelImage, SetPanelScript,
+            SetStyle, SetSynopsis, SetTitle, UpdateBalloon, UpdateCharacter,
+        };
         Ok(match self {
             SetTitle { title } => {
-                let title = check_title(title)?;
+                let title = check_title(&title)?;
                 SetTitle {
                     title: std::mem::replace(&mut doc.meta.title, title),
                 }
@@ -197,7 +288,7 @@ impl Command {
                 if index > doc.chapters.len() {
                     return Err(CoreError::IndexOutOfRange(index));
                 }
-                check_title(chapter.title.clone())?;
+                check_title(&chapter.title)?;
                 let mut ids = IdSet::of(doc);
                 ids.insert(chapter.id.0)?;
                 for page in &chapter.pages {
@@ -218,7 +309,7 @@ impl Command {
                 AddChapter { index, chapter }
             }
             RenameChapter { id, title } => {
-                let title = check_title(title)?;
+                let title = check_title(&title)?;
                 let index = doc
                     .chapter_index(id)
                     .ok_or(CoreError::NotFound("chapitre"))?;
@@ -535,7 +626,7 @@ impl Command {
 // ---------------------------------------------------------------------------
 // Validation
 
-fn check_title(title: String) -> Result<String, CoreError> {
+fn check_title(title: &str) -> Result<String, CoreError> {
     let trimmed = title.trim();
     if trimmed.is_empty() {
         return Err(CoreError::EmptyTitle);
@@ -576,7 +667,8 @@ fn check_image(image: &ImageLayer) -> Result<(), CoreError> {
     if !image.image.is_well_formed() {
         return Err(CoreError::InvalidImage);
     }
-    if !(image.scale.is_finite() && image.scale > 0.0) || !image.offset.is_finite() {
+    let scale_ok = image.scale.is_finite() && image.scale > 0.0;
+    if !scale_ok || !image.offset.is_finite() {
         return Err(CoreError::InvalidGeometry);
     }
     Ok(())
@@ -598,7 +690,7 @@ fn check_balloon_fields(doc: &Document, balloon: &Balloon) -> Result<(), CoreErr
 }
 
 fn check_character_fields(character: &Character) -> Result<(), CoreError> {
-    check_title(character.name.clone())?;
+    check_title(&character.name)?;
     check_text(character.description.clone())?;
     if let Some(img) = &character.reference_image
         && !img.is_well_formed()
@@ -670,8 +762,13 @@ impl IdSet {
 }
 
 /// Vérifie qu'un document chargé depuis le disque respecte tous les invariants.
+///
+/// # Errors
+///
+/// Le premier invariant violé : identifiant en double, titre vide, géométrie invalide,
+/// référence vers un personnage ou une image inexistants…
 pub fn validate_document(doc: &Document) -> Result<(), CoreError> {
-    check_title(doc.meta.title.clone())?;
+    check_title(&doc.meta.title)?;
     if doc.chapters.is_empty() {
         return Err(CoreError::LastChapter);
     }
@@ -679,14 +776,14 @@ pub fn validate_document(doc: &Document) -> Result<(), CoreError> {
     if !(format.page_rect().is_valid() && format.content_rect().is_valid()) {
         return Err(CoreError::InvalidGeometry);
     }
-    let mut ids = IdSet(Default::default());
+    let mut ids = IdSet(std::collections::HashSet::default());
     for character in &doc.characters {
         ids.insert(character.id.0)?;
         check_character_fields(character)?;
     }
     for chapter in &doc.chapters {
         ids.insert(chapter.id.0)?;
-        check_title(chapter.title.clone())?;
+        check_title(&chapter.title)?;
         for page in &chapter.pages {
             validate_page(doc, page, &mut ids)?;
         }

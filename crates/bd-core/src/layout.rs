@@ -43,6 +43,7 @@ type Cell = (f32, Vec<f32>);
 type Band = (f32, Vec<Cell>);
 
 impl LayoutTemplate {
+    /// Tous les gabarits, dans l'ordre où l'interface les propose.
     pub const ALL: [LayoutTemplate; 14] = [
         LayoutTemplate::Splash,
         LayoutTemplate::Grid4,
@@ -135,6 +136,7 @@ impl LayoutTemplate {
         }
     }
 
+    /// Nombre de cases produites par le gabarit.
     pub fn panel_count(self) -> usize {
         self.bands()
             .iter()

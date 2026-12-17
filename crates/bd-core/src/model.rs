@@ -19,12 +19,14 @@ pub enum ProjectKind {
 }
 
 impl ProjectKind {
+    /// Tous les genres, dans l'ordre de l'écran d'accueil.
     pub const ALL: [ProjectKind; 3] = [
         ProjectKind::Album,
         ProjectKind::Strip,
         ProjectKind::ShortStory,
     ];
 
+    /// Format de page associé au genre.
     pub fn page_format(self) -> PageFormat {
         match self {
             ProjectKind::Album => PageFormat::ALBUM,
@@ -33,6 +35,7 @@ impl ProjectKind {
         }
     }
 
+    /// Gabarit de la première planche d'un projet neuf.
     pub fn default_layout(self) -> crate::layout::LayoutTemplate {
         use crate::layout::LayoutTemplate;
         match self {
@@ -46,8 +49,11 @@ impl ProjectKind {
 /// Informations générales du projet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectMeta {
+    /// Titre du projet, non vide.
     pub title: String,
+    /// Genre choisi à la création.
     pub kind: ProjectKind,
+    /// Format des planches.
     pub format: PageFormat,
     /// Résumé de l'histoire (rempli à la main ou par l'assistant scénario).
     #[serde(default)]
@@ -67,31 +73,41 @@ fn default_language() -> String {
 /// Le document complet d'un projet.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Document {
+    /// Informations générales.
     pub meta: ProjectMeta,
+    /// Chapitres, dans l'ordre de lecture ; il y en a toujours au moins un.
     pub chapters: Vec<Chapter>,
+    /// Distribution (casting) du projet.
     pub characters: Vec<Character>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Un chapitre : une suite de planches.
 pub struct Chapter {
+    /// Identifiant stable.
     pub id: ChapterId,
+    /// Titre du chapitre.
     pub title: String,
+    /// Planches, dans l'ordre de lecture.
     pub pages: Vec<Page>,
 }
 
 /// Une planche.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Page {
+    /// Identifiant stable.
     pub id: PageId,
     /// Script de la planche (texte libre de l'auteur, découpé en cases par la suite).
     #[serde(default)]
     pub script: String,
+    /// Cases, dans l'ordre de lecture.
     pub panels: Vec<Panel>,
 }
 
 /// Une case de la planche.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Panel {
+    /// Identifiant stable.
     pub id: PanelId,
     /// Cadre de la case sur la page, en mm.
     pub frame: Rect,
@@ -110,6 +126,7 @@ pub struct Panel {
 }
 
 impl Panel {
+    /// Une case vide (sans texte, image ni bulle) au cadre donné.
     pub fn new(frame: Rect) -> Self {
         Self {
             id: PanelId::new(),
@@ -125,6 +142,7 @@ impl Panel {
 /// L'illustration d'une case, avec son cadrage dans la case.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImageLayer {
+    /// Empreinte BLAKE3 de l'image, rangée dans le fichier projet.
     pub image: ImageHash,
     /// Décalage de l'image par rapport au coin de la case, en mm.
     #[serde(default)]
@@ -139,6 +157,7 @@ fn one() -> f32 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Le type d'une bulle : il fixe sa forme, sa queue et sa police.
 pub enum BalloonKind {
     /// Bulle de parole.
     Speech,
@@ -189,13 +208,16 @@ impl BalloonKind {
 /// Une bulle ou un récitatif. Le texte reste du vrai texte, jamais incrusté dans l'image.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Balloon {
+    /// Identifiant stable.
     pub id: BalloonId,
+    /// Type de bulle.
     pub kind: BalloonKind,
     /// Position et taille de la bulle, en mm sur la page.
     pub frame: Rect,
     /// Pointe de la queue, en mm sur la page (aucune pour un récitatif).
     #[serde(default)]
     pub tail: Option<Point>,
+    /// Texte lettré dans la bulle.
     pub text: String,
     /// Personnage qui parle.
     #[serde(default)]
@@ -212,7 +234,9 @@ pub struct Balloon {
 /// Un personnage du casting.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Character {
+    /// Identifiant stable.
     pub id: CharacterId,
+    /// Nom affiché et utilisé dans les prompts.
     pub name: String,
     /// Description physique et caractère (utilisée dans les prompts).
     #[serde(default)]
@@ -223,6 +247,7 @@ pub struct Character {
 }
 
 impl Character {
+    /// Un personnage sans description ni image de référence.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             id: CharacterId::new(),
@@ -236,7 +261,9 @@ impl Character {
 /// Position d'une planche dans le document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PageLocation {
+    /// Index du chapitre.
     pub chapter: usize,
+    /// Index de la planche dans son chapitre.
     pub page: usize,
 }
 
@@ -269,18 +296,22 @@ impl Document {
         self.chapters.iter().flat_map(|c| c.pages.iter())
     }
 
+    /// Nombre total de planches.
     pub fn page_count(&self) -> usize {
         self.chapters.iter().map(|c| c.pages.len()).sum()
     }
 
+    /// Chapitre d'identifiant donné.
     pub fn chapter(&self, id: ChapterId) -> Option<&Chapter> {
         self.chapters.iter().find(|c| c.id == id)
     }
 
+    /// Index du chapitre d'identifiant donné.
     pub fn chapter_index(&self, id: ChapterId) -> Option<usize> {
         self.chapters.iter().position(|c| c.id == id)
     }
 
+    /// Position (chapitre, planche) d'une planche.
     pub fn locate_page(&self, id: PageId) -> Option<PageLocation> {
         self.chapters.iter().enumerate().find_map(|(ci, c)| {
             c.pages
@@ -293,6 +324,7 @@ impl Document {
         })
     }
 
+    /// Planche d'identifiant donné.
     pub fn page(&self, id: PageId) -> Option<&Page> {
         self.locate_page(id)
             .map(|l| &self.chapters[l.chapter].pages[l.page])
@@ -314,6 +346,7 @@ impl Document {
             .find_map(|p| p.panels.iter().position(|c| c.id == id).map(|i| (p.id, i)))
     }
 
+    /// Case d'identifiant donné.
     pub fn panel(&self, id: PanelId) -> Option<&Panel> {
         self.pages()
             .flat_map(|p| p.panels.iter())
@@ -338,11 +371,13 @@ impl Document {
         })
     }
 
+    /// Bulle d'identifiant donné.
     pub fn balloon(&self, id: BalloonId) -> Option<&Balloon> {
         self.locate_balloon(id)
             .and_then(|(panel, i)| self.panel(panel).map(|p| &p.balloons[i]))
     }
 
+    /// Personnage d'identifiant donné.
     pub fn character(&self, id: CharacterId) -> Option<&Character> {
         self.characters.iter().find(|c| c.id == id)
     }

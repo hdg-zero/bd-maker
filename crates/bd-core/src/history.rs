@@ -30,6 +30,7 @@ pub struct Editor {
 }
 
 impl Editor {
+    /// Ouvre un éditeur sur un document, historique vide.
     pub fn new(doc: Document) -> Self {
         Self {
             doc,
@@ -40,10 +41,12 @@ impl Editor {
         }
     }
 
+    /// Le document courant.
     pub fn document(&self) -> &Document {
         &self.doc
     }
 
+    /// Rend le document et abandonne l'historique.
     pub fn into_document(self) -> Document {
         self.doc
     }
@@ -55,6 +58,10 @@ impl Editor {
 
     /// Applique une commande. Les modifications successives d'un même champ sont
     /// fusionnées en une seule étape d'annulation tant que [`Editor::seal`] n'a pas été appelé.
+    ///
+    /// # Errors
+    ///
+    /// Celles de [`Command::apply`] ; l'historique et le document restent alors inchangés.
     pub fn execute(&mut self, command: Command) -> Result<Command, CoreError> {
         let journal = command.clone();
         let label = command.label();
@@ -83,23 +90,32 @@ impl Editor {
         self.sealed = true;
     }
 
+    /// Vrai s'il reste une étape à annuler.
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
 
+    /// Vrai s'il reste une étape à rétablir.
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
 
+    /// Libellé de la prochaine étape annulée (« Annuler … »).
     pub fn undo_label(&self) -> Option<&str> {
         self.undo.last().map(|e| e.label.as_str())
     }
 
+    /// Libellé de la prochaine étape rétablie (« Rétablir … »).
     pub fn redo_label(&self) -> Option<&str> {
         self.redo.last().map(|e| e.label.as_str())
     }
 
     /// Annule la dernière étape ; renvoie la commande appliquée (à journaliser).
+    ///
+    /// # Panics
+    ///
+    /// Si l'inverse enregistré ne s'applique plus, ce qui trahirait un bogue du cœur
+    /// (le document n'est modifié que par cet éditeur).
     pub fn undo(&mut self) -> Option<Command> {
         let entry = self.undo.pop()?;
         let applied = entry.undo.clone();
@@ -114,6 +130,10 @@ impl Editor {
     }
 
     /// Rétablit la dernière étape annulée ; renvoie la commande appliquée (à journaliser).
+    ///
+    /// # Panics
+    ///
+    /// Si la commande enregistrée ne s'applique plus, ce qui trahirait un bogue du cœur.
     pub fn redo(&mut self) -> Option<Command> {
         let entry = self.redo.pop()?;
         let applied = entry.redo.clone();
