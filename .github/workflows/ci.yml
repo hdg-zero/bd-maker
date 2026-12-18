@@ -24,9 +24,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+      - name: Chaîne Rust figée (rust-toolchain.toml)
+        run: rustup toolchain install
       - run: cargo fmt --all --check
 
   check:
@@ -34,9 +33,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      - name: Chaîne Rust figée (rust-toolchain.toml)
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - name: Dépendances système (iced, Wayland/X11)
         run: |
@@ -62,7 +60,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libwayland-dev
-      # `+version` : sinon rust-toolchain.toml imposerait la chaîne stable.
+      # `+version` : sinon rust-toolchain.toml imposerait la chaîne figée.
       - run: cargo +${{ steps.msrv.outputs.version }} check --workspace --all-targets --locked
         env:
           RUSTFLAGS: ""

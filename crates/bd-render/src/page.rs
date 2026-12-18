@@ -166,7 +166,7 @@ fn to_pixmap(img: &RgbaImage) -> Option<Pixmap> {
     let (w, h) = img.dimensions();
     let mut data = img.as_raw().clone();
     // tiny-skia attend des couleurs prémultipliées.
-    for px in data.chunks_exact_mut(4) {
+    for px in data.as_chunks_mut::<4>().0 {
         let a = u16::from(px[3]);
         if a < 255 {
             for c in &mut px[..3] {

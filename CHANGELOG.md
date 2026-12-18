@@ -21,6 +21,8 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
   travail ; toute l'API publique est documentée.
 - Version minimale de Rust corrigée de 1.88 à 1.92 (exigée par `rfd` 0.18 et
   `rusqlite` 0.43).
+- Chaîne Rust figée à 1.100.1 (`rust-toolchain.toml`), utilisée telle quelle par la CI :
+  rustfmt et Clippy donnent le même résultat en local et en CI.
 
 ### Corrigé
 - `assembler_album` : plus de panique quand une bulle est plus grande que sa case.

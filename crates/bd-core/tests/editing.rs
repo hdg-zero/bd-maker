@@ -144,7 +144,7 @@ fn character_removal_cascades_and_undoes() {
     );
     ed.execute(Command::remove_character(ed.document(), mamie_id))
         .unwrap();
-    assert!(ed.document().characters.is_empty());
+    assert_eq!(ed.document().characters, []);
     validate_document(ed.document()).unwrap();
     ed.undo();
     assert_eq!(ed.document(), &before);

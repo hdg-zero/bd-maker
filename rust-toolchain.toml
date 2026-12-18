@@ -1,6 +1,9 @@
-# Chaîne de compilation de développement. La version minimale prise en charge (MSRV)
-# est `rust-version` dans Cargo.toml ; la CI la vérifie séparément.
+# Chaîne de compilation figée : les mêmes rustfmt et clippy en local et en CI.
+# Pour monter de version : modifier `channel`, puis `cargo fmt --all` et
+# `cargo clippy --workspace --all-targets`, corriger, et committer le tout ensemble.
+# La version minimale prise en charge (MSRV) est `rust-version` dans Cargo.toml ;
+# la CI la vérifie séparément.
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"

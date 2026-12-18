@@ -18,8 +18,10 @@ fn jpeg(pm: &Pixmap, quality: u8) -> Vec<u8> {
     // Page opaque : on retire l'alpha.
     let rgb: Vec<u8> = pm
         .data()
-        .chunks_exact(4)
-        .flat_map(|p| [p[0], p[1], p[2]])
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[r, g, b, _]| [r, g, b])
         .collect();
     let mut out = Vec::new();
     let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);

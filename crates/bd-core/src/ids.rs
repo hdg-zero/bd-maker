@@ -38,23 +38,28 @@ macro_rules! define_id {
 
 define_id!(
     /// Identifiant d'un chapitre.
-    ChapterId, "chap"
+    ChapterId,
+    "chap"
 );
 define_id!(
     /// Identifiant d'une planche.
-    PageId, "page"
+    PageId,
+    "page"
 );
 define_id!(
     /// Identifiant d'une case.
-    PanelId, "case"
+    PanelId,
+    "case"
 );
 define_id!(
     /// Identifiant d'une bulle ou d'un récitatif.
-    BalloonId, "bulle"
+    BalloonId,
+    "bulle"
 );
 define_id!(
     /// Identifiant d'un personnage.
-    CharacterId, "perso"
+    CharacterId,
+    "perso"
 );
 
 /// Empreinte BLAKE3 (hexadécimale) d'une image stockée dans le projet.

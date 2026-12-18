@@ -9,7 +9,7 @@ cargo build --workspace
 cargo test --workspace
 ```
 
-La chaîne Rust est fixée par [`rust-toolchain.toml`](rust-toolchain.toml) (stable, avec
+La chaîne Rust est fixée par [`rust-toolchain.toml`](rust-toolchain.toml) (version figée, avec
 `rustfmt` et `clippy`). La version minimale prise en charge est `rust-version` dans
 [`Cargo.toml`](Cargo.toml) ; la CI la vérifie.
 
