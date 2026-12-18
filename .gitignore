@@ -1,3 +1,22 @@
-/target
+# Artefacts de compilation
+/target/
+
+# Fichiers temporaires SQLite d'un projet ouvert (le .bdm est compacté à la fermeture)
 *.bdm-wal
 *.bdm-shm
+*.bdm-journal
+
+# Sorties des exemples (albums exportés en local)
+/sortie/
+
+# Secrets : jamais de clé d'API dans le dépôt
+*.key
+.env
+.env.*
+
+# Éditeurs et systèmes
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store

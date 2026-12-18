@@ -1,0 +1,19 @@
+name: Proposer une fonctionnalité
+description: Une idée d'amélioration pour BD Maker.
+labels: [amélioration]
+body:
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Le besoin
+      description: Quel problème cela résout-il, pour qui ?
+    validations:
+      required: true
+  - type: textarea
+    id: proposition
+    attributes:
+      label: La proposition
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives envisagées

@@ -1,0 +1,6 @@
+# Chaîne de compilation de développement. La version minimale prise en charge (MSRV)
+# est `rust-version` dans Cargo.toml ; la CI la vérifie séparément.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

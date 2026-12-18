@@ -1,0 +1,14 @@
+# Fins de ligne normalisées en LF dans le dépôt.
+* text=auto eol=lf
+
+# Binaires : ni conversion de fin de ligne, ni diff textuel.
+*.ttf  binary
+*.otf  binary
+*.png  binary
+*.jpg  binary
+*.webp binary
+*.pdf  binary
+*.bdm  binary
+
+# Fichier généré : replié dans les diffs de revue.
+Cargo.lock linguist-generated=true
