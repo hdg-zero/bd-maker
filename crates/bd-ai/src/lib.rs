@@ -136,7 +136,7 @@ fn truncate(s: &str) -> String {
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(240)))
+        .timeout_global(Some(Duration::from_mins(4)))
         .http_status_as_error(false)
         .build()
         .into()
