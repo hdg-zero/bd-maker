@@ -1,36 +1,34 @@
 # BD Maker
 
 Studio de bandes dessinées assisté par IA, pour tout le monde : **vous racontez, l'IA dessine**.
-Application de bureau 100 % Rust (Linux d'abord), sous licence Apache 2.0.
+Application de bureau 100 % Rust, Linux d'abord, sous licence Apache 2.0.
 
-> État : **phase 1 — socle**. Le modèle de données, le fichier projet et le shell de
-> l'interface sont en place. Le canvas Vello (phase 2), l'IA via OpenRouter (phases 3 et 4)
-> et les exports PDF/EPUB (phase 5) viennent ensuite.
+> **État : pré-version 0.1 (développement).** Le modèle de données, le fichier projet,
+> l'interface (écriture, découpage, mise en planche), le lettrage, le dessin des cases par
+> l'IA et l'export PDF fonctionnent. Le format `.bdm` peut encore évoluer ; il est versionné,
+> et l'application refuse un fichier trop récent plutôt que de l'abîmer.
+> Feuille de route : [docs/architecture.md](docs/architecture.md#feuille-de-route).
 
-## Lancer
+![Une planche lettrée dans l'espace « Mettre en planche »](docs/images/studio.png)
 
-```sh
-# Dépendances système (Debian/Ubuntu)
-sudo apt install libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libvulkan1
+## Fonctionnalités
 
-cargo run --release -p bd-app            # écran d'accueil
-cargo run --release -p bd-app -- album.bdm   # ouvre directement un projet
-```
-
-Les nouveaux projets sont créés dans `~/Documents/BD Maker/`.
-
-## Ce que fait la phase 1
-
-- **Écran d'accueil** : nouveau projet (titre + genre : album, strip, histoire courte),
-  projets récents, ouverture d'un fichier.
-- **Trois espaces** : *Écrire* (titre, synopsis, script de chaque planche, personnages),
-  *Découper* (une phrase par case), *Mettre en planche* (aperçu de la planche, sélection
-  d'une case, gabarits, découpe d'une case en deux).
-- **Inspecteur contextuel** à droite, qui change selon la sélection.
-- **Palette de commandes** `Ctrl+K` : toutes les actions, les planches, les personnages.
-- **Annuler/rétablir illimité** (`Ctrl+Z`, `Ctrl+Maj+Z`), la frappe est regroupée en une étape.
-- **Aucun bouton « Enregistrer » nécessaire** : chaque modification est écrite sur le disque
-  immédiatement. Après un plantage, le projet se rouvre avec tout le travail récupéré.
+- **Trois espaces** : *Écrire* (titre, synopsis, style, script de chaque planche,
+  personnages), *Découper* (une description par case), *Mettre en planche* (aperçu fidèle à
+  l'impression, sélection d'une case ou d'une bulle).
+- **Quatorze gabarits** de planche (grilles, bandes, ouverture, zigzag, final…) et découpe
+  d'une case en deux.
+- **Dessin des cases par l'IA** via [OpenRouter](https://openrouter.ai) (modèle Recraft par
+  défaut), au format de la case, à partir du style de l'album, de la description et des
+  personnages présents.
+- **Lettrage BD** : onze types de bulles (parole, cri, pensée, chuchotement, carrée, radio,
+  tremblante, glaciale, monstre, récitatif, onomatopée), dimensionnées d'après leur texte,
+  queue courbe déplaçable, couleur de fond ; polices Patrick Hand et Bangers.
+- **Export PDF** 300 dpi (couverture et planches), au rendu identique à l'aperçu.
+- **Annuler/rétablir illimité**, la frappe étant regroupée en une seule étape.
+- **Aucun bouton « Enregistrer »** : chaque modification est écrite sur le disque aussitôt ;
+  après un plantage, le projet se rouvre avec tout le travail récupéré.
+- **Palette de commandes** `Ctrl+K` : toutes les actions, planches et personnages.
 
 | Raccourci | Action |
 |---|---|
@@ -41,61 +39,51 @@ Les nouveaux projets sont créés dans `~/Documents/BD Maker/`.
 | `Page↑` / `Page↓` | Planche précédente / suivante |
 | `Échap` | Fermer la palette, désélectionner |
 
-## Architecture
+## Installation depuis les sources
 
-| Crate | Rôle |
+Prérequis : Rust stable (version minimale : `rust-version` dans [Cargo.toml](Cargo.toml)),
+un pilote Vulkan et les bibliothèques de fenêtrage.
+
+```sh
+# Arch Linux
+sudo pacman -S --needed libxkbcommon wayland vulkan-icd-loader
+# Debian / Ubuntu
+sudo apt install libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libvulkan1
+```
+
+```sh
+cargo run --release -p bd-app                  # écran d'accueil
+cargo run --release -p bd-app -- album.bdm     # ouvre directement un projet
+cargo install --locked --path crates/bd-app    # installe le binaire `bd-maker`
+```
+
+Les nouveaux projets sont créés dans `~/Documents/BD Maker/`.
+
+### Clé OpenRouter
+
+Le dessin des cases demande une clé [OpenRouter](https://openrouter.ai/keys). Saisissez-la
+dans l'inspecteur d'une case : elle est enregistrée dans
+`~/.config/bdmaker/openrouter.key` (droits `0600`). La variable d'environnement
+`OPENROUTER_API_KEY`, si elle est définie, est prioritaire. La clé n'est jamais écrite dans
+un fichier projet.
+
+## Documentation
+
+| Document | Contenu |
 |---|---|
-| `bd-core` | Modèle (projet → chapitres → planches → cases → bulles, personnages), commandes réversibles, annuler/rétablir, gabarits. Aucune dépendance UI. |
-| `bd-store` | Fichier projet `.bdm` (SQLite) : journal des commandes, instantanés, versions, images dédoublonnées (BLAKE3), export « dossier ouvert ». |
-| `bd-render` | Rendu des planches (illustrations recadrées, cases, bulles, lettrage) partagé par l'aperçu et l'export PDF. Bulles ajustées à leur texte, queue courbe d'un seul tenant, cris, pensées, récitatifs, onomatopées. |
-| `bd-app` | Interface iced 0.14 : thème maison, espaces, inspecteur, palette, aperçu de planche. |
+| [docs/architecture.md](docs/architecture.md) | Crates, flux des commandes, choix techniques, feuille de route |
+| [docs/format-bdm.md](docs/format-bdm.md) | Le fichier projet `.bdm` : schéma, journal, instantanés, compatibilité |
+| [docs/fabriquer-un-album.md](docs/fabriquer-un-album.md) | Chaîne scénario → images → `.bdm` → PDF en ligne de commande |
+| [docs/lettrage.md](docs/lettrage.md) | Règles de lettrage et de découpage suivies par le moteur de rendu |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Mise en place, conventions, contrôles avant une PR |
+| [CHANGELOG.md](CHANGELOG.md) | Historique des versions |
+| [SECURITY.md](SECURITY.md) | Signaler une vulnérabilité, gestion des secrets |
 
-**Toute modification passe par une `Command`** du cœur. Appliquer une commande renvoie son
-inverse : c'est l'annuler/rétablir. La même commande est ajoutée au journal du fichier : c'est
-la sauvegarde. Rejouer le journal reconstruit exactement le document : c'est la récupération.
-
-### Le fichier `.bdm`
-
-Un seul fichier, qui est une base SQLite (`application_id` = `BDM1`) :
-
-- `journal` : chaque commande appliquée, écrite dans sa propre transaction ;
-- `snapshots` : instantanés compressés (zstd) du document, automatiques (toutes les 30 s
-  d'activité au plus, 10 conservés) ou nommés (historique des versions) ;
-- `images` : illustrations rangées par empreinte BLAKE3 ;
-- `meta` : version du format, état de la session (ouverte/fermée).
-
-Le fichier est verrouillé tant qu'il est ouvert (deux fenêtres ne peuvent pas modifier le même
-projet). À la fermeture, il est compacté en un seul fichier, sans fichiers `-wal` à côté.
-
-### Fabriquer un album à partir d'un scénario
-
-`crates/bd-render/examples` contient deux outils :
-
-```sh
-# Proportions de chaque case (pour générer les images au bon format)
-cargo run --release -p bd-render --example assembler_album -- plan scenario.json plan.json
-# Scénario + images -> projet .bdm (bulles dimensionnées et placées automatiquement)
-cargo run --release -p bd-render --example assembler_album -- album scenario.json images/ album.bdm
-# Projet -> PDF (couverture + planches) et PNG à 300 dpi
-cargo run --release -p bd-render --example exporter_album -- album.bdm sortie/album
-```
-
-Dans l'appli, la palette `Ctrl+K` propose aussi « Exporter l'album en PDF… ».
-
-## Développement
-
-```sh
-cargo test --workspace     # tests du cœur, du stockage et de l'application
-cargo clippy --workspace --all-targets
-cargo deny check licenses  # aucune dépendance GPL : voir deny.toml
-```
-
-Les tests couvrent notamment : toute suite de commandes aléatoires s'annule et se rétablit à
-l'identique et se rejoue depuis le journal (test de propriétés) ; un processus interrompu
-brutalement (`abort`) ne perd aucune modification ; un second accès au même projet est refusé.
+La documentation de l'API se génère avec `cargo doc --workspace --no-deps --open`.
 
 ## Licence
 
-Apache 2.0, voir [LICENSE](LICENSE). Les polices de `assets/fonts` (Inter pour l'interface,
-Patrick Hand et Bangers pour le lettrage) sont sous licence SIL Open Font License 1.1 : voir
-les fichiers `*-OFL.txt` à côté.
+Code sous licence [Apache 2.0](LICENSE) ; voir aussi [NOTICE](NOTICE). Les polices de
+`assets/fonts` (Inter pour l'interface, Patrick Hand et Bangers pour le lettrage) sont sous
+SIL Open Font License 1.1 : voir les fichiers `*-OFL.txt` à côté. Les dépendances sont
+limitées aux licences compatibles listées dans [deny.toml](deny.toml) (aucune GPL).
