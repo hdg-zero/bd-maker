@@ -1,0 +1,34 @@
+name: Signaler un bogue
+description: Un comportement incorrect, un plantage, un rendu faux.
+labels: [bogue]
+body:
+  - type: textarea
+    id: constat
+    attributes:
+      label: Ce qui se passe
+      description: Ce que vous avez constaté, avec le message d'erreur exact s'il y en a un.
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce qui était attendu
+    validations:
+      required: true
+  - type: textarea
+    id: reproduire
+    attributes:
+      label: Pour reproduire
+      description: Étapes minimales. Joindre un .bdm si possible (sans données privées).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version ou commit
+      placeholder: "0.1.0 ou 1a2b3c4"
+  - type: input
+    id: systeme
+    attributes:
+      label: Système
+      placeholder: "Arch Linux, Wayland, Mesa 25…"
