@@ -147,7 +147,7 @@ fn autosave_snapshots_and_prunes_without_losing_work() {
     let dir = tempfile::tempdir().unwrap();
     let (path, mut ed, mut file) = new_project(dir.path());
     file.set_policy(AutosavePolicy {
-        interval: std::time::Duration::from_secs(3600),
+        interval: std::time::Duration::from_hours(1),
         max_journal: 4,
     });
     for _ in 0..30 {
