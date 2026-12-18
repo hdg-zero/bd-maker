@@ -1,0 +1,50 @@
+{
+  "title": "Le Phare éteint",
+  "synopsis": "Un soir de tempête, la lumière du phare s'éteint et Lou part prévenir le gardien.",
+  "style": "Franco-belgian ligne claire comic illustration, flat bright colors, clean black outlines, no text, no letters, no speech bubbles, no panel borders",
+  "characters": [
+    {
+      "key": "lou",
+      "name": "Lou",
+      "description": "Lou, a 10-year-old girl with red pigtails, a yellow raincoat and red boots",
+      "fiche": "Dix ans, curieuse et têtue."
+    },
+    {
+      "key": "barnabe",
+      "name": "Barnabé",
+      "description": "Barnabé, an old lighthouse keeper with a white beard, a navy cap and a striped sweater"
+    }
+  ],
+  "pages": [
+    {
+      "layout": "Bands3",
+      "script": "La tempête, le phare éteint, Lou alerte Barnabé.",
+      "panels": [
+        {
+          "script": "Plan large : le phare sur son rocher, battu par les vagues, sa lanterne éteinte.",
+          "prompt": "Wide shot of a red and white lighthouse on a rock in a stormy sea at dusk, its lantern dark, huge waves",
+          "balloons": [
+            { "kind": "Caption", "text": "Île de Kerbrume, un soir de tempête.", "corner": "tl" }
+          ]
+        },
+        {
+          "script": "Lou pousse la porte de la maison du gardien, trempée.",
+          "prompt": "{lou} pushing open a wooden door, soaked by the rain, worried face",
+          "characters": ["lou"],
+          "balloons": [
+            { "kind": "Shout", "text": "Barnabé ! La lumière du phare s'est éteinte !", "at": [0.3, 0.2], "tail": [0.45, 0.45], "speaker": "lou" }
+          ]
+        },
+        {
+          "script": "Barnabé se lève d'un bond de son fauteuil.",
+          "prompt": "{barnabe} jumping up from his armchair by the fireplace, surprised",
+          "characters": ["barnabe"],
+          "balloons": [
+            { "kind": "Speech", "text": "Par ma barbe… la grande lampe !", "at": [0.7, 0.2], "tail": [0.55, 0.45], "speaker": "barnabe" },
+            { "kind": "Sfx", "text": "BOUM !", "at": [0.2, 0.8], "size": 14, "angle": -8, "color": [240, 200, 80] }
+          ]
+        }
+      ]
+    }
+  ]
+}
